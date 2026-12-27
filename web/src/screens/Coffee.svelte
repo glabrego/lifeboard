@@ -4,6 +4,7 @@
   import { fullName, grindPoints } from "../lib/coffee"
   import type { Coffee } from "../lib/db"
   import { lifeboard } from "../lib/lifeboard.svelte"
+  import { noteUrl } from "../lib/markdown"
 
   let { coffee }: { coffee: Coffee } = $props()
 
@@ -27,7 +28,7 @@
       <dd>{value}</dd>
     {/each}
   </dl>
-  <p class="about"><a href={coffee.note_url}>Abrir a nota no Obsidian</a></p>
+  <p class="about"><a href={noteUrl(lifeboard.copy?.vault ?? "", coffee.note)}>Abrir a nota no Obsidian</a></p>
 </section>
 
 {#each charts as { method, points } (method)}

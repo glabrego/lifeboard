@@ -11,10 +11,12 @@ export function daysBefore(iso: string, days: number): string {
 
 export const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
-export function heading(iso: string): string {
+// Says the year only when it isn't the current one.
+export function heading(iso: string, today = iso): string {
   const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
-  const text = new Date(year, month - 1, day)
-    .toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
+  const text = new Date(year, month - 1, day).toLocaleDateString("pt-BR", {
+    weekday: "long", day: "numeric", month: "long", year: iso.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric"
+  })
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 

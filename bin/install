@@ -23,6 +23,8 @@ if [ ! -f "$config/lifeboard.env" ]; then
   echo "Settings created at $config/lifeboard.env"
 fi
 
+command -v magick > /dev/null || { echo "ImageMagick is missing. On a Mac: brew install imagemagick" >&2; exit 1; }
+
 git config core.hooksPath .githooks
 bundle check > /dev/null || bundle install
 npm ci --no-audit --no-fund

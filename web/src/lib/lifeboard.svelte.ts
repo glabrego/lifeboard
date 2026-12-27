@@ -2,6 +2,8 @@ import { liveQuery } from "dexie"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
 import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
+import { IMAGES, keepImages, type Progress } from "./images"
+import { assemble, digests, type LogDay } from "./log"
 import { Outdated, sync } from "./sync"
 
 const LEFT = "lifeboard-left"
@@ -10,38 +12,46 @@ const EVERY = 60000
 // Everything the screens show. It mirrors the copy on this device, so screens
 // react to any change in it, wherever it came from.
 class Lifeboard {
+  days = $state.raw<LogDay[]>([])
   coffees = $state.raw<Coffee[]>([])
   brews = $state.raw<Brew[]>([])
   copy = $state.raw<Copy>()
   today = $state(isoDate(new Date()))
   offline = $state(false)
   syncing = $state(false)
+  images = $state.raw<Progress>()
   left = $state(localStorage.getItem(LEFT) !== null)
 
+  daysByDate = $derived(new Map(this.days.map((day) => [ day.date, day ])))
   coffeesById = $derived(new Map(this.coffees.map((coffee) => [ coffee.id, coffee ])))
+  // Notes about a coffee open its page here instead of Obsidian.
+  coffeesByNote = $derived(new Map(this.coffees.map((coffee) => [ coffee.note, coffee ])))
   brewsByCoffee = $derived(Map.groupBy(this.brews, (brew) => brew.coffee_id))
 
   #running: Promise<void> | undefined
+  #keepingImages: Promise<void> | undefined
+  #imagesOf: string | undefined
   #newVersion = false
 
   // Resolves once the copy on the device is in memory, without the network.
   async start(): Promise<void> {
     // Finishes a removal that was interrupted, for example by closing the app.
-    if (this.left) await clearDatabase(db)
+    if (this.left) await this.#clear()
 
-    const loaded = new Promise<void>((resolve, reject) => {
-      liveQuery(() => db.transaction("r", db.coffees, db.brews, db.state, () =>
-        Promise.all([ db.coffees.toArray(), db.brews.toArray(), db.state.get("copy") ])
-      )).subscribe({
-        next: ([ coffees, brews, copy ]) => {
-          this.coffees = coffees
-          this.brews = brews.sort(inOrder)
-          this.copy = copy
-          resolve()
-        },
-        error: reject
-      })
-    })
+    // Separate queries, so checking for news doesn't load years of log again.
+    const loaded = Promise.all([
+      this.#watch(() => db.transaction("r", db.days, db.entries, () =>
+        Promise.all([ db.days.toArray(), db.entries.toArray() ])), ([ days, entries ]) => {
+        this.days = assemble(days, entries)
+        this.#startKeepingImages()
+      }),
+      this.#watch(() => db.transaction("r", db.coffees, db.brews, () =>
+        Promise.all([ db.coffees.toArray(), db.brews.toArray() ])), ([ coffees, brews ]) => {
+        this.coffees = coffees
+        this.brews = brews.sort(inOrder)
+      }),
+      this.#watch(() => db.state.get("copy"), (copy) => { this.copy = copy })
+    ])
 
     document.addEventListener("visibilitychange", () => { if (!document.hidden) this.#wake() })
     window.addEventListener("online", () => this.refresh())
@@ -52,7 +62,13 @@ class Lifeboard {
     setInterval(() => { if (!document.hidden) this.#wake() }, EVERY)
     this.#keepApplication()
     this.refresh()
-    return loaded
+    await loaded
+  }
+
+  #watch<T>(query: () => Promise<T>, show: (result: T) => void): Promise<void> {
+    return new Promise((resolve, reject) => {
+      liveQuery(query).subscribe({ next: (result) => { show(result); resolve() }, error: reject })
+    })
   }
 
   refresh(): Promise<void> {
@@ -66,6 +82,14 @@ class Lifeboard {
     localStorage.setItem(LEFT, "")
     this.left = true
     await this.#running
+    await this.#keepingImages
+    await this.#clear()
+  }
+
+  async #clear() {
+    await globalThis.caches?.delete(IMAGES)
+    this.#imagesOf = undefined
+    this.images = undefined
     await clearDatabase(db)
   }
 
@@ -82,13 +106,37 @@ class Lifeboard {
       this.offline = false
       navigator.storage?.persist?.()
       // The data was removed, here or in another tab, during this update.
-      if (localStorage.getItem(LEFT) !== null) await clearDatabase(db)
+      if (localStorage.getItem(LEFT) !== null) await this.#clear()
     } catch (error) {
       if (error instanceof Outdated) await this.#update()
       else this.offline = true
     } finally {
       this.syncing = false
     }
+    this.#startKeepingImages()
+  }
+
+  // Goes on after the text is ready. Whatever is missing is tried again on
+  // the next update.
+  #startKeepingImages() {
+    this.#keepingImages ??= this.#keepImages().finally(() => { this.#keepingImages = undefined })
+  }
+
+  async #keepImages() {
+    const left = () => localStorage.getItem(LEFT) !== null
+    if (!globalThis.caches || left()) return
+
+    const { copy, days } = await db.transaction("r", db.state, db.days, db.entries, async () => ({
+      copy: await db.state.get("copy"), days: assemble(await db.days.toArray(), await db.entries.toArray())
+    }))
+    // Half of the text would make the images of the other half look unused.
+    if (!copy?.complete) return
+    const version = `${copy.epoch} ${copy.cursor}`
+    if (this.#imagesOf === version) return
+
+    await keepImages(digests(days), await caches.open(IMAGES), (progress) => { this.images = progress }, left).catch(() => {})
+    if (left()) await caches.delete(IMAGES)
+    else if (this.images?.kept === this.images?.total) this.#imagesOf = version
   }
 
   #wake() {

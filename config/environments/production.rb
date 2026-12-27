@@ -9,6 +9,7 @@ Rails.application.configure do
   config.active_record.encryption.key_derivation_salt = Lifeboard::RootKey.derive("active_record_salt")
 
   config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH"))
+  config.x.images_path = Lifeboard::Paths.data_dir.join("images")
   config.hosts = ENV.fetch("LIFEBOARD_HOSTS").split(",").map(&:strip)
   config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 

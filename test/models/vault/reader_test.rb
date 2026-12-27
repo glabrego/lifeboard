@@ -3,7 +3,7 @@ require "test_helper"
 class Vault::ReaderTest < ActiveSupport::TestCase
   test "reads every diary once and then only what changed" do
     with_vault do |vault|
-      assert_equal 2, read_vault(vault).size
+      assert_equal 5, read_vault(vault).size
       assert_equal [ 2, 5 ], [ Coffee.count, Brew.count ]
       assert_empty read_vault(vault)
 
@@ -53,5 +53,62 @@ class Vault::ReaderTest < ActiveSupport::TestCase
     assert_not Source.vault.failing?
   ensure
     Rails.configuration.x.vault_path = vault_path
+  end
+
+  test "reads only the days with a log" do
+    read_vault
+
+    assert_equal %w[ 2030-01-09 2030-01-10 ], Day.order(:date).pluck(:date).map(&:iso8601)
+    assert_equal %w[ cafe compras esporte trabalho ], LogEntryTag.order(:name).pluck(:name)
+    assert_equal 3, Image.count
+    assert Image.all.all? { |image| Image.file(image.digest).file? }
+    assert_equal [ 960, 480 ], Image.find_by!(path: "_Attachments/padaria-de-papel-gmaps.png").then { |image| [ image.width, image.height ] }
+  end
+
+  test "reads a day again when one of its images arrives" do
+    with_vault do |vault|
+      read_vault(vault)
+      image = vault.join("_Attachments/imagem-que-nao-existe.png")
+      images = -> { LogCard.find_by!(kind: "route").card_images.count }
+
+      image.write("half")
+      assert_equal 1, read_vault(vault).size
+      assert_equal 0, images.call
+
+      FileUtils.cp(vault.join("_Attachments/padaria-de-papel-gmaps.png"), image)
+      assert_equal 1, read_vault(vault).size
+      assert_equal 1, images.call
+      assert_empty read_vault(vault)
+    end
+  end
+
+  test "sends the entry again, and deletes the old copy, when an image is replaced" do
+    with_vault do |vault|
+      read_vault(vault)
+      last_change = Change.maximum(:id)
+      image = Image.find_by!(path: "_Attachments/padaria-de-papel-gmaps.png")
+      FileUtils.cp(vault.join("_Attachments/Fotos/2030-01-10 Pão (card).jpg"), vault.join(image.path))
+      read_vault(vault)
+
+      old = image.digest
+      assert_not_equal old, image.reload.digest
+      assert_not Image.file(old).file?
+      assert_equal [ LogEntry.find_by!(time: "09:30").id ], Change.where(id: (last_change + 1)..).pluck(:record_id)
+    end
+  end
+
+  test "removes a day without its log, but not when the file is empty" do
+    with_vault do |vault|
+      read_vault(vault)
+      note = vault.join("Journal/2030/01/2030-01-10.md")
+
+      note.write("")
+      read_vault(vault)
+      assert_equal 2, Day.count
+
+      note.write("## Diário\n")
+      read_vault(vault)
+      assert_equal [ 1, 2, 0 ], [ Day, LogEntry, Image ].map(&:count)
+    end
   end
 end

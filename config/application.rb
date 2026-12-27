@@ -23,6 +23,13 @@ module Lifeboard
     # Outside production, the vault is a folder of made-up notes.
     config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH") { root.join("test/fixtures/vault").to_s })
 
+    # Smaller copies of the images in the vault. They can always be made again.
+    config.x.images_path = root.join("storage/images")
+
+    # The first copy of the data has years of text. Images are already compressed.
+    config.middleware.insert_before 0, Rack::Deflater,
+      include: %w[ application/json text/html text/css text/javascript application/javascript ]
+
     # The front end is built into dist by Vite. "/" goes through AppController,
     # which adds the security headers. See docs/decisions/0011 and 0012.
     config.paths["public"] = "dist"

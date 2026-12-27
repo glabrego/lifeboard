@@ -7,9 +7,14 @@
     if (lifeboard.left) return lifeboard.copy ? "Apagando…" : "Nenhum dado guardado, porque você apagou."
     if (!lifeboard.copy) return lifeboard.syncing ? "Baixando seus dados…" : "Nenhum dado guardado ainda."
     if (!lifeboard.copy.complete) return "Cópia incompleta. Ela continua quando houver conexão."
-    const { coffees, brews, copy } = lifeboard
-    const content = `${count(coffees.length, "café", "cafés")} e ${count(brews.length, "extração", "extrações")}`
-    return `Completa, com ${content}${copy.readAt ? `. Dados de ${dateTime(copy.readAt)}` : ""}.`
+    const { days, coffees, brews, copy } = lifeboard
+    const content = [ count(days.length, "dia de log", "dias de log"), count(coffees.length, "café", "cafés") ].join(", ")
+    return `Textos completos: ${content} e ${count(brews.length, "extração", "extrações")}${copy.readAt ? `. Dados de ${dateTime(copy.readAt)}` : ""}.`
+  })
+  const images = $derived.by(() => {
+    if (lifeboard.left || !lifeboard.images) return ""
+    const { kept, total } = lifeboard.images
+    return kept === total ? `Imagens completas: ${total}.` : `Imagens: ${kept} de ${total}. O resto baixa com o Lifeboard aberto e com conexão.`
   })
 
   function leave() {
@@ -22,6 +27,7 @@
 <section>
   <h2>Cópia dos dados</h2>
   <p role="status">{status}</p>
+  {#if images}<p>{images}</p>{/if}
   <p class="about">
     O Lifeboard abre a partir desta cópia, com ou sem internet, e a atualiza enquanto está aberto. Ela é
     protegida só pelo bloqueio de tela do aparelho.

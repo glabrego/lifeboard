@@ -7,6 +7,6 @@ class Coffee < ApplicationRecord
   scope :for_devices, -> { includes(:note) }
 
   def to_device
-    { id:, name:, roaster:, package:, details: details.to_a, problems: note.problems, note_url: note.obsidian_url }
+    { id:, name:, roaster:, package:, details: details.to_a, problems: note.problems, note: note.name }
   end
 end

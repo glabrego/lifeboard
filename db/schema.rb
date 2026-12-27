@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_150000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -53,6 +53,66 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_150000) do
     t.index ["note_id"], name: "index_coffees_on_note_id", unique: true
   end
 
+  create_table "days", force: :cascade do |t|
+    t.integer "note_id", null: false
+    t.date "date", null: false
+    t.string "weather"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["date"], name: "index_days_on_date", unique: true
+    t.index ["note_id"], name: "index_days_on_note_id", unique: true
+  end
+
+  create_table "images", force: :cascade do |t|
+    t.string "path", null: false
+    t.string "stamp", null: false
+    t.string "digest", null: false
+    t.integer "width", null: false
+    t.integer "height", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["digest"], name: "index_images_on_digest"
+    t.index ["path"], name: "index_images_on_path", unique: true
+  end
+
+  create_table "log_card_images", force: :cascade do |t|
+    t.integer "log_card_id", null: false
+    t.integer "image_id", null: false
+    t.integer "position", null: false
+    t.string "theme"
+    t.index ["image_id"], name: "index_log_card_images_on_image_id"
+    t.index ["log_card_id"], name: "index_log_card_images_on_log_card_id"
+  end
+
+  create_table "log_cards", force: :cascade do |t|
+    t.integer "log_entry_id", null: false
+    t.integer "position", null: false
+    t.string "kind", null: false
+    t.string "title", null: false
+    t.string "subtitle"
+    t.string "url"
+    t.text "note"
+    t.boolean "collapsed", default: false, null: false
+    t.index ["log_entry_id", "position"], name: "index_log_cards_on_log_entry_id_and_position", unique: true
+  end
+
+  create_table "log_entries", force: :cascade do |t|
+    t.integer "day_id", null: false
+    t.integer "position", null: false
+    t.string "time"
+    t.text "text", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["day_id"], name: "index_log_entries_on_day_id"
+  end
+
+  create_table "log_entry_tags", force: :cascade do |t|
+    t.integer "log_entry_id", null: false
+    t.string "name", null: false
+    t.index ["log_entry_id", "name"], name: "index_log_entry_tags_on_log_entry_id_and_name", unique: true
+    t.index ["name"], name: "index_log_entry_tags_on_name"
+  end
+
   create_table "notes", force: :cascade do |t|
     t.string "path", null: false
     t.string "digest", null: false
@@ -80,4 +140,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_150000) do
 
   add_foreign_key "brews", "coffees"
   add_foreign_key "coffees", "notes"
+  add_foreign_key "days", "notes"
+  add_foreign_key "log_card_images", "images"
+  add_foreign_key "log_card_images", "log_cards"
+  add_foreign_key "log_cards", "log_entries"
+  add_foreign_key "log_entries", "days"
+  add_foreign_key "log_entry_tags", "log_entries"
 end
