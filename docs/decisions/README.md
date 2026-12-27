@@ -11,4 +11,6 @@ for how these records work.
 | [0004](0004-autonomous-data-collection.md) | Lifeboard collects its own data | Accepted |
 | [0005](0005-rails-8-with-sqlite.md) | Start over on Rails 8.1 with SQLite | Accepted |
 | [0006](0006-secrets-and-personal-data.md) | Keep secrets and personal data out of the repository | Accepted |
-| [0007](0007-vault-as-source-of-truth.md) | Keep the Obsidian vault as the source of truth | Proposed |
+| [0007](0007-vault-as-source-of-truth.md) | Keep the Obsidian vault as the source of truth | Accepted |
+| [0008](0008-agent-assisted-ingestion.md) | Ingest free text through an API, with an agent as interpreter | Proposed |
+| [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Proposed |
