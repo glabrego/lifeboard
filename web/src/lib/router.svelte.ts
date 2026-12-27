@@ -1,18 +1,19 @@
 import { flushSync } from "svelte"
 
 export type Route =
-  | { screen: "home" | "coffees" | "device" | "missing" }
-  | { screen: "coffee", id: number }
+  | { screen: "home" | "coffees" | "workouts" | "device" | "missing" }
+  | { screen: "coffee" | "workout", id: number }
   | { screen: "day", date: string }
 
 export function match(path: string): Route {
   if (path === "/") return { screen: "home" }
   if (path === "/cafes") return { screen: "coffees" }
+  if (path === "/treinos") return { screen: "workouts" }
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
   if (day) return { screen: "day", date: day[1]! }
-  const coffee = path.match(/^\/cafes\/(\d+)$/)
-  return coffee ? { screen: "coffee", id: Number(coffee[1]) } : { screen: "missing" }
+  const item = path.match(/^\/(cafes|treinos)\/(\d+)$/)
+  return item ? { screen: item[1] === "cafes" ? "coffee" : "workout", id: Number(item[2]) } : { screen: "missing" }
 }
 
 // Which way the screen moves: into something, or a later day, comes from the

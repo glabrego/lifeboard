@@ -26,6 +26,13 @@ export function heading(iso: string, today = iso): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+// "2030-01" as "Janeiro de 2030".
+export function monthName(month: string): string {
+  const [ year, number ] = month.split("-").map(Number) as [ number, number ]
+  const text = new Date(year, number - 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
 export function dateTime(iso: string): string {
   return new Date(iso)
     .toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })

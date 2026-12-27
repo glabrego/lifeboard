@@ -5,6 +5,7 @@ import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
 import { Outdated, sync } from "./sync"
+import { workouts } from "./workouts"
 
 const LEFT = "lifeboard-left"
 const EVERY = 60000
@@ -24,6 +25,7 @@ class Lifeboard {
 
   daysByDate = $derived(new Map(this.days.map((day) => [ day.date, day ])))
   coffeesById = $derived(new Map(this.coffees.map((coffee) => [ coffee.id, coffee ])))
+  workouts = $derived(workouts(this.days))
   // Notes about a coffee open its page here instead of Obsidian.
   coffeesByNote = $derived(new Map(this.coffees.map((coffee) => [ coffee.note, coffee ])))
   brewsByCoffee = $derived(Map.groupBy(this.brews, (brew) => brew.coffee_id))

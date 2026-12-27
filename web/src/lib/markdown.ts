@@ -67,6 +67,15 @@ function decode(target: string): string {
   try { return decodeURIComponent(target) } catch { return target }
 }
 
+// Only the words, for titles and other places without links.
+export const plain = (text: Inline): string => text.map((part) => {
+  if (typeof part === "string") return part
+  if ("text" in part) return plain(part.text)
+  if ("code" in part) return part.code
+  if ("tag" in part) return `#${part.tag}`
+  return plain("strong" in part ? part.strong : "em" in part ? part.em : part.mark)
+}).join("")
+
 export function parseBlocks(text: string): Block[] {
   const blocks: Block[] = []
   let code: string[] | undefined

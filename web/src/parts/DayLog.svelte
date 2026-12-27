@@ -2,10 +2,9 @@
   import { heading, shortDate } from "../lib/dates"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { dayPath, neighbours } from "../lib/log"
-  import { parseBlocks } from "../lib/markdown"
   import { router } from "../lib/router.svelte"
   import Card from "./Card.svelte"
-  import Text from "./Text.svelte"
+  import EntryText from "./EntryText.svelte"
 
   let { date }: { date: string } = $props()
 
@@ -37,12 +36,7 @@
         <li>
           {#if entry.time}<time datetime="{date}T{entry.time}">{entry.time}</time>{/if}
           <div>
-            {#each parseBlocks(entry.text) as block, i (i)}
-              {#if "item" in block}<p class="item" data-depth={Math.min(block.depth, 3)}><Text text={block.item} /></p>
-              {:else if "quote" in block}<blockquote><Text text={block.quote} /></blockquote>
-              {:else if "code" in block}<pre>{block.code}</pre>
-              {:else}<p><Text text={block.text} /></p>{/if}
-            {/each}
+            <EntryText text={entry.text} />
             {#each entry.cards as card, i (i)}<Card {card} />{/each}
           </div>
         </li>

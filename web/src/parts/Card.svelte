@@ -5,7 +5,8 @@
   import { parseInline } from "../lib/markdown"
   import Text from "./Text.svelte"
 
-  let { card }: { card: Card } = $props()
+  // Without its title, a card is always open.
+  let { card, untitled = false }: { card: Card, untitled?: boolean } = $props()
 
   const shown = $derived(pictures(card))
   const alt = $derived(card.kind === "photo" ? card.title : `Mapa: ${card.title}`)
@@ -35,7 +36,9 @@
   {#if card.note}<p class="note"><Text text={parseInline(card.note)} /></p>{/if}
 {/snippet}
 
-{#if card.collapsed}
+{#if untitled}
+  <div class="card">{@render content()}</div>
+{:else if card.collapsed}
   <details class="card">
     <summary><Text text={parseInline(card.title)} /></summary>
     {@render content()}

@@ -139,6 +139,7 @@ dt { font: .8125rem/1.8 var(--mono); color: var(--graphite); }
 .key .ride::before { background: var(--signal); }
 .key em { margin-left: auto; font-style: normal; }
 .figure + .filter { margin-top: 1rem; }
+.total { margin: 0 0 1.5rem; }
 
 progress { display: block; width: 100%; max-width: 26rem; height: 6px; margin-top: 1rem; appearance: none; border: 0; background: var(--hair); }
 progress::-webkit-progress-bar { background: var(--hair); }
