@@ -54,6 +54,14 @@ test("answers only on the local interface", { timeout: 90000 }, async () => {
   await stop()
 })
 
+// Runs in the page.
+const countBrews = () => new Promise((resolve) => {
+  indexedDB.open("lifeboard").onsuccess = ({ target: { result } }) => {
+    const all = result.transaction("brews").objectStore("brews").count()
+    all.onsuccess = () => { result.close(); resolve(all.result) }
+  }
+})
+
 for (const browserType of [ chromium, webkit ]) {
   test(`works like an app in ${browserType.name()}`, { timeout: 180000 }, async () => {
     const original = readFileSync(diary, "utf8")
@@ -135,15 +143,16 @@ for (const browserType of [ chromium, webkit ]) {
       await page.goto(URL)
       await page.waitForTimeout(500)
       assert.match(await page.locator("main").innerText(), /Você apagou os dados/)
-      const left = await page.evaluate(() => new Promise((resolve) => {
-        indexedDB.open("lifeboard").onsuccess = ({ target: { result } }) => {
-          const all = result.transaction("brews").objectStore("brews").count()
-          all.onsuccess = () => resolve(all.result)
-        }
-      }))
-      assert.equal(left, 0)
+      assert.equal(await page.evaluate(countBrews), 0)
       await page.getByRole("button", { name: "Baixar de novo" }).click()
       await page.getByText("A última foi").waitFor()
+      assert.equal(await page.evaluate(countBrews), 5)
+
+      // A removal interrupted halfway is finished the next time it opens.
+      await page.evaluate(() => localStorage.setItem("lifeboard-left", ""))
+      await page.goto(URL)
+      await page.getByText("Você apagou os dados").waitFor()
+      assert.equal(await page.evaluate(countBrews), 0)
 
       assert.ok(await heading.innerText())
       assert.deepEqual(errors, [])

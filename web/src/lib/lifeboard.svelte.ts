@@ -1,7 +1,7 @@
 import { liveQuery } from "dexie"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
-import { db, type Brew, type Coffee, type Copy } from "./db"
+import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
 import { Outdated, sync } from "./sync"
 
 const LEFT = "lifeboard-left"
@@ -26,6 +26,9 @@ class Lifeboard {
 
   // Resolves once the copy on the device is in memory, without the network.
   async start(): Promise<void> {
+    // Finishes a removal that was interrupted, for example by closing the app.
+    if (this.left) await clearDatabase(db)
+
     const loaded = new Promise<void>((resolve, reject) => {
       liveQuery(() => db.transaction("r", db.coffees, db.brews, db.state, () =>
         Promise.all([ db.coffees.toArray(), db.brews.toArray(), db.state.get("copy") ])
@@ -42,6 +45,10 @@ class Lifeboard {
 
     document.addEventListener("visibilitychange", () => { if (!document.hidden) this.#wake() })
     window.addEventListener("online", () => this.refresh())
+    window.addEventListener("storage", ({ key }) => {
+      // Another tab removed the data or brought it back.
+      if (key === LEFT) this.left = localStorage.getItem(LEFT) !== null
+    })
     setInterval(() => { if (!document.hidden) this.#wake() }, EVERY)
     this.#keepApplication()
     this.refresh()
@@ -54,12 +61,12 @@ class Lifeboard {
   }
 
   // Removes everything from this device and stays out until asked to return.
+  // The copy is only undefined, and reported as removed, once it is gone.
   async leave(): Promise<void> {
-    this.left = true
     localStorage.setItem(LEFT, "")
+    this.left = true
     await this.#running
-    await db.transaction("rw", db.coffees, db.brews, db.state, () =>
-      Promise.all([ db.coffees.clear(), db.brews.clear(), db.state.clear() ]))
+    await clearDatabase(db)
   }
 
   async comeBack(): Promise<void> {
@@ -74,6 +81,8 @@ class Lifeboard {
       await sync(db)
       this.offline = false
       navigator.storage?.persist?.()
+      // The data was removed, here or in another tab, during this update.
+      if (localStorage.getItem(LEFT) !== null) await clearDatabase(db)
     } catch (error) {
       if (error instanceof Outdated) await this.#update()
       else this.offline = true

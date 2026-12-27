@@ -55,4 +55,10 @@ export function openDatabase(name = "lifeboard"): Database {
   return db
 }
 
+export function clearDatabase(db: Database): Promise<void> {
+  return db.transaction("rw", db.coffees, db.brews, db.state, async () => {
+    await Promise.all([ db.coffees.clear(), db.brews.clear(), db.state.clear() ])
+  })
+}
+
 export const db = openDatabase()

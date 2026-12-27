@@ -4,7 +4,7 @@
   import { lifeboard } from "../lib/lifeboard.svelte"
 
   const status = $derived.by(() => {
-    if (lifeboard.left) return "Nenhum dado guardado, porque você apagou."
+    if (lifeboard.left) return lifeboard.copy ? "Apagando…" : "Nenhum dado guardado, porque você apagou."
     if (!lifeboard.copy) return lifeboard.syncing ? "Baixando seus dados…" : "Nenhum dado guardado ainda."
     if (!lifeboard.copy.complete) return "Cópia incompleta. Ela continua quando houver conexão."
     const { coffees, brews, copy } = lifeboard
@@ -27,9 +27,9 @@
     protegida só pelo bloqueio de tela do aparelho.
   </p>
   <p class="actions">
-    {#if lifeboard.left}
+    {#if lifeboard.left && !lifeboard.copy}
       <button onclick={() => lifeboard.comeBack()}>Baixar de novo</button>
-    {:else if lifeboard.copy}
+    {:else if !lifeboard.left && lifeboard.copy}
       <button onclick={leave}>Apagar os dados deste aparelho</button>
     {/if}
   </p>
