@@ -1,6 +1,6 @@
 # 0012. Build the front end with Svelte
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
