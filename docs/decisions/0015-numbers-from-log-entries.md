@@ -1,6 +1,6 @@
 # 0015. Read the numbers for the charts from log entries
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context

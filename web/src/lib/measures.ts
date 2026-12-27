@@ -12,19 +12,28 @@ export function measured<K extends "workout" | "fill_up" | "reading">(days: LogD
   }))
 }
 
-export interface Week { start: string, ride: number, other: number, workouts: number }
+export interface Week {
+  start: string
+  workouts: number
+  km: { ride: number, other: number }
+  minutes: { ride: number, other: number }
+}
 
-// Kilometres per week, Monday to Sunday, ending in the current one.
+// Distance and time per week, Monday to Sunday, ending in the current one.
 export function weeks(workouts: Measured<Workout>[], today: string, count: number): Week[] {
   const monday = daysBefore(today, (weekday(today) + 6) % 7)
   return Array.from({ length: count }, (_, i) => {
     const start = daysBefore(monday, 7 * (count - 1 - i))
     const next = daysBefore(start, -7)
     const inWeek = workouts.filter(({ date }) => date >= start && date < next)
-    const km = (ride: boolean) => inWeek
+    const total = (ride: boolean, field: "distance_m" | "duration_s") => inWeek
       .filter(({ value }) => (value.kind === "ride") === ride)
-      .reduce((sum, { value }) => sum + (value.distance_m ?? 0), 0) / 1000
-    return { start, ride: km(true), other: km(false), workouts: inWeek.length }
+      .reduce((sum, { value }) => sum + (value[field] ?? 0), 0)
+    return {
+      start, workouts: inWeek.length,
+      km: { ride: total(true, "distance_m") / 1000, other: total(false, "distance_m") / 1000 },
+      minutes: { ride: total(true, "duration_s") / 60, other: total(false, "duration_s") / 60 }
+    }
   })
 }
 
@@ -43,7 +52,8 @@ export function currentBook(readings: Measured<Reading>[]) {
   return { book, percent, date: last.date, minutes }
 }
 
-export function duration(minutes: number): string {
+export function duration(exact: number): string {
+  const minutes = Math.round(exact)
   if (minutes < 60) return `${minutes} min`
   return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`
 }

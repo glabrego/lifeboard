@@ -137,6 +137,8 @@ dt { font: .8125rem/1.8 var(--mono); color: var(--graphite); }
 .key { display: flex; gap: 1.25rem; margin-top: .75rem; font: .8125rem var(--mono); color: var(--graphite); }
 .key span::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; background: var(--soft); }
 .key .ride::before { background: var(--signal); }
+.key em { margin-left: auto; font-style: normal; }
+.figure + .filter { margin-top: 1rem; }
 
 progress { display: block; width: 100%; max-width: 26rem; height: 6px; margin-top: 1rem; appearance: none; border: 0; background: var(--hair); }
 progress::-webkit-progress-bar { background: var(--hair); }

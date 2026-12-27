@@ -6,7 +6,8 @@ import { consumption, currentBook, duration, measured, weeks } from "../src/lib/
 
 let id = 0
 const at = <T>(date: string, value: unknown) => ({ id: id += 1, date, value: value as T })
-const workout = (date: string, kind: string, km: number | null) => at<Workout>(date, { kind, distance_m: km && km * 1000 })
+const workout = (date: string, kind: string, km: number | null, minutes = 30) =>
+  at<Workout>(date, { kind, distance_m: km && km * 1000, duration_s: minutes * 60 })
 
 test("finds the entries with numbers, in order", () => {
   const days = [
@@ -20,12 +21,15 @@ test("adds up weeks from Monday to Sunday", () => {
   // 2030-01-13 is a Sunday.
   const all = [
     workout("2029-12-30", "ride", 99), workout("2029-12-31", "ride", 20), workout("2030-01-06", "walk", 5),
-    workout("2030-01-07", "run", 4), workout("2030-01-13", "ride", 10.5), workout("2030-01-13", "other", null)
+    workout("2030-01-07", "run", 4), workout("2030-01-13", "ride", 10.5), workout("2030-01-13", "other", null, 63)
   ]
   expect(weeks(all, "2030-01-13", 2)).toEqual([
-    { start: "2029-12-31", ride: 20, other: 5, workouts: 2 }, { start: "2030-01-07", ride: 10.5, other: 4, workouts: 3 }
+    { start: "2029-12-31", workouts: 2, km: { ride: 20, other: 5 }, minutes: { ride: 30, other: 30 } },
+    { start: "2030-01-07", workouts: 3, km: { ride: 10.5, other: 4 }, minutes: { ride: 30, other: 93 } }
   ])
-  expect(weeks(all, "2030-01-14", 1)).toEqual([ { start: "2030-01-14", ride: 0, other: 0, workouts: 0 } ])
+  expect(weeks(all, "2030-01-14", 1)).toEqual([
+    { start: "2030-01-14", workouts: 0, km: { ride: 0, other: 0 }, minutes: { ride: 0, other: 0 } }
+  ])
 })
 
 test("stacks bars from the bottom, and draws nothing for empty weeks", () => {
@@ -49,5 +53,5 @@ test("follows the last book, with the time spent only on it", () => {
   ]
   expect(currentBook(readings)).toEqual({ book: "Livro", percent: 60, date: "2030-01-04", minutes: 71 })
   expect(currentBook([])).toBeUndefined()
-  expect([ 26, 60, 71 ].map(duration)).toEqual([ "26 min", "1h00", "1h11" ])
+  expect([ 26, 59.7, 60, 71 ].map(duration)).toEqual([ "26 min", "1h00", "1h00", "1h11" ])
 })
