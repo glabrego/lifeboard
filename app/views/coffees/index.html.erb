@@ -1,0 +1,30 @@
+<% content_for :title, "Cafés" %>
+<h1>Cafés</h1>
+
+<section>
+  <ul class="rows">
+    <% @coffees.each do |coffee| %>
+      <li>
+        <%= link_to coffee do %>
+          <strong><%= coffee.full_name %></strong>
+          <span><%= coffee.roaster %></span>
+          <small>
+            <%= t("brews", count: coffee.brews.size) %><% if coffee.last_brewed_on %>, última em <%= l(coffee.last_brewed_on, format: :short) %><% end %>
+          </small>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+  <% if @problems.positive? %>
+    <p class="about"><%= t("unread_rows", count: @problems) %>. O detalhe está na página do café.</p>
+  <% end %>
+</section>
+
+<section data-filterable>
+  <h2>Extrações <span data-count><%= @brews.size %></span></h2>
+  <%= render "brews/filters", methods: @brews.map(&:brew_method).tally.sort_by { |_, count| -count }.map(&:first), periods: true %>
+  <ul class="brews">
+    <%= render partial: "brews/brew", collection: @brews, locals: { with_coffee: true } %>
+  </ul>
+  <p class="about" data-none hidden>Nenhuma extração com esse filtro.</p>
+</section>

@@ -1,5 +1,11 @@
 {
   "name": "lifeboard",
   "private": true,
-  "dependencies": {}
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/offline/offline.test.js"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
 }

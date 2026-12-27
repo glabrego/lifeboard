@@ -1,0 +1,17 @@
+#!/bin/bash
+# Runs Lifeboard with real data. Settings come from a file outside the project,
+# created by bin/install.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -d /opt/homebrew/opt/ruby/bin ] && export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
+
+config="${LIFEBOARD_CONFIG_DIR:-$HOME/.config/lifeboard}/lifeboard.env"
+if [ -f "$config" ]; then set -a; . "$config"; set +a; fi
+
+export RAILS_ENV=production SOLID_QUEUE_IN_PUMA=1 PORT="${PORT:-3400}"
+umask 077
+mkdir -p "${LIFEBOARD_DATA_DIR:-$HOME/.local/share/lifeboard}"
+bin/rails db:prepare vault:read
+# Not "rails server": in production it listens on every network interface,
+# ignoring the address in config/puma.rb.
+exec bundle exec puma -C config/puma.rb

@@ -17,6 +17,7 @@
 /storage/*
 
 /node_modules
+/vendor/bundle
 /yarn-error.log
 
 /public/assets

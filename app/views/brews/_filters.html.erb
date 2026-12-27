@@ -1,0 +1,15 @@
+<div class="filters">
+  <div role="group" aria-label="Método">
+    <button type="button" data-filter="method" value="" aria-pressed="true">Todos</button>
+    <% methods.each do |method| %>
+      <button type="button" data-filter="method" value="<%= method %>" aria-pressed="false"><%= method %></button>
+    <% end %>
+  </div>
+  <% if periods %>
+    <div role="group" aria-label="Período">
+      <button type="button" data-filter="days" value="" aria-pressed="true">Tudo</button>
+      <button type="button" data-filter="days" value="30" aria-pressed="false">30 dias</button>
+      <button type="button" data-filter="days" value="7" aria-pressed="false">7 dias</button>
+    </div>
+  <% end %>
+</div>

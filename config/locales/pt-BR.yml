@@ -1,0 +1,28 @@
+pt-BR:
+  date:
+    formats:
+      default: "%d/%m/%Y"
+      short: "%d/%m"
+      heading: "%A, %-d de %B"
+    day_names: [ Domingo, Segunda-feira, Terça-feira, Quarta-feira, Quinta-feira, Sexta-feira, Sábado ]
+    abbr_day_names: [ dom, seg, ter, qua, qui, sex, sáb ]
+    month_names: [ null, janeiro, fevereiro, março, abril, maio, junho, julho, agosto, setembro, outubro, novembro, dezembro ]
+    abbr_month_names: [ null, jan, fev, mar, abr, mai, jun, jul, ago, set, out, nov, dez ]
+  time:
+    formats:
+      default: "%d/%m/%Y %H:%M"
+      short: "%d/%m, %H:%M"
+    am: ""
+    pm: ""
+  number:
+    format:
+      separator: ","
+      delimiter: "."
+      precision: 1
+      strip_insignificant_zeros: true
+  brews:
+    one: "1 extração"
+    other: "%{count} extrações"
+  unread_rows:
+    one: "1 linha da tabela não pôde ser lida"
+    other: "%{count} linhas da tabela não puderam ser lidas"

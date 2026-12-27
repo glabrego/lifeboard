@@ -1,0 +1,9 @@
+<li data-method="<%= brew.brew_method %>" data-date="<%= brew.brewed_on.iso8601 %>">
+  <time datetime="<%= brew.brewed_on.iso8601 %>"><%= l(brew.brewed_on, format: :short) %></time>
+  <div>
+    <p><strong><%= brew.brew_method %></strong><% if with_coffee %>, <%= link_to brew.coffee.full_name, brew.coffee %><% end %></p>
+    <p class="numbers"><%= brew_numbers(brew) %></p>
+    <% if brew.result %><p class="result"><%= brew.result %></p><% end %>
+    <% if !with_coffee && brew.setup %><p class="setup"><%= brew.setup %></p><% end %>
+  </div>
+</li>

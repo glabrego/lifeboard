@@ -1,15 +1,85 @@
-/*
- * This is a manifest file that'll be compiled into application.css, which will include all the files
- * listed below.
- *
- * Any CSS and SCSS file within this directory, lib/assets/stylesheets, or any plugin's
- * vendor/assets/stylesheets directory can be referenced here using a relative path.
- *
- * You're free to add application-wide styles to this file and they'll appear at the bottom of the
- * compiled file so the styles you add here take precedence over styles defined in any other CSS/SCSS
- * files in this directory. Styles in this file should be added after the last require_* statement.
- * It is generally better to create a new file per style scope.
- *
- *= require_tree .
- *= require_self
- */
+@font-face { font-family: "Newsreader"; font-weight: 400; font-display: swap; src: url("/newsreader.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400 600; font-display: swap; src: url("/schibsted-grotesk.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url("/ibm-plex-mono-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url("/ibm-plex-mono-500.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light dark;
+  --paper: #F4F3EF; --ink: #111; --graphite: #5E5E59; --hair: #D3D1CA; --signal: #C4291C; --soft: #B9B7AE;
+  --sans: "Schibsted Grotesk", Helvetica, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --serif: "Newsreader", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #131312; --ink: #ECEBE6; --graphite: #9A9992; --hair: #2E2E2B; --signal: #F4553F; --soft: #55544E; }
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--paper); color: var(--ink); font: 1rem/1.45 var(--sans);
+  max-width: 46rem; margin: 0 auto;
+  padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+ul, ol { list-style: none; }
+a { color: inherit; text-underline-offset: .2em; text-decoration-color: var(--soft); }
+a:hover { text-decoration-color: currentColor; }
+:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+nav { display: flex; gap: 1.25rem; font: .8125rem var(--mono); border-bottom: 2px solid var(--ink); }
+nav a { padding: .9rem 0; color: var(--graphite); text-decoration: none; }
+nav a.brand { margin-right: auto; font-weight: 500; color: var(--ink); }
+nav a[aria-current] { color: var(--ink); }
+
+.notice { display: none; margin-top: 1rem; padding: .7rem .9rem; border: 1px solid var(--signal); font-size: .9375rem; }
+.notice.shown, [data-offline] [data-offline-notice] { display: block; }
+
+h1 { font: 400 clamp(2.4rem, 11vw, 3.5rem)/1.02 var(--serif); letter-spacing: -.02em; margin: 1.25rem 0 1.5rem; text-wrap: balance; }
+h1 + .lead { color: var(--graphite); margin: -1rem 0 1.5rem; }
+section { border-top: 1px solid var(--hair); padding: 1.1rem 0 1.75rem; }
+h2 { display: flex; justify-content: space-between; gap: 1rem; font: 500 .8125rem var(--mono); margin-bottom: .75rem; }
+h2 span { color: var(--graphite); font-weight: 400; }
+h2 a { text-decoration: none; }
+small, .numbers, .setup, footer { font: .8125rem/1.5 var(--mono); color: var(--graphite); }
+.about { color: var(--graphite); font-size: .9375rem; margin-top: .75rem; }
+.about a { color: var(--ink); }
+.figure { font: 400 1.9rem/1 var(--serif); }
+.figure small { font: .9rem var(--sans); }
+.result { margin-top: .25rem; }
+.setup { margin-top: .35rem; }
+
+.days { display: grid; grid-template-columns: repeat(14, 1fr); min-height: 4.5rem; margin-top: 1rem; }
+.days li { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; padding-bottom: 1.75rem; }
+.days i { width: 13px; height: 13px; border-radius: 50%; background: var(--ink); }
+.days .last i { background: var(--signal); }
+.days b { position: absolute; bottom: 0; font: .75rem var(--mono); color: var(--graphite); }
+
+.rows a { display: grid; grid-template-columns: 1fr auto; gap: .1rem 1rem; padding: .75rem 0; text-decoration: none; }
+.rows li + li, .brews li:not([hidden]) ~ li { border-top: 1px solid var(--hair); }
+.rows strong { font-weight: 500; font-size: 1.0625rem; }
+.rows span { color: var(--graphite); font-size: .9375rem; text-align: right; }
+.rows small { grid-column: 1 / -1; }
+
+.brews li { display: grid; grid-template-columns: 3.4rem 1fr; gap: .75rem; padding: .85rem 0; }
+.brews time { font: .8125rem/1.75 var(--mono); color: var(--graphite); }
+.brews strong { font-weight: 500; }
+
+.filters { display: grid; gap: .5rem; margin-bottom: .5rem; }
+.filters div { display: flex; flex-wrap: wrap; gap: .5rem; }
+button { min-height: 2.75rem; padding: .4rem 1rem; border: 1px solid var(--soft); border-radius: 99px; background: none; color: inherit; font: .9375rem var(--sans); cursor: pointer; }
+button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.actions { margin-top: 1rem; }
+
+dl { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: .5rem 1rem; }
+dt { font: .8125rem/1.8 var(--mono); color: var(--graphite); }
+
+.chart { display: block; width: 100%; max-width: 26rem; overflow: visible; }
+.chart polyline { fill: none; stroke: var(--soft); stroke-width: 1.5; }
+.chart circle { fill: var(--ink); }
+.chart circle.last { fill: var(--signal); }
+.chart text { font: 11px var(--mono); fill: var(--graphite); text-anchor: middle; }
+.chart text.value { fill: var(--ink); }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem 1rem; border-top: 1px solid var(--hair); padding-top: 1rem; }

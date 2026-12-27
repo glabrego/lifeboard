@@ -1,15 +1,36 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR" data-as-of="<%= @vault&.read_at&.iso8601 %>">
   <head>
-    <title>Lifeboard</title>
-    <%= csrf_meta_tags %>
-    <%= csp_meta_tag %>
-
-    <%= stylesheet_link_tag    'application', media: 'all', 'data-turbolinks-track': 'reload' %>
-    <%= javascript_include_tag 'application', 'data-turbolinks-track': 'reload' %>
+    <title><%= content_for(:title) || "Lifeboard" %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Lifeboard">
+    <meta name="referrer" content="same-origin">
+    <link rel="manifest" href="<%= pwa_manifest_path %>">
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="apple-touch-icon" href="/icon.png">
+    <%= stylesheet_link_tag "application" %>
+    <%= javascript_include_tag "offline", type: "module" %>
+    <%= javascript_include_tag "page", type: "module" %>
   </head>
-
   <body>
-    <%= yield %>
+    <nav aria-label="Principal">
+      <%= link_to "Lifeboard", root_path, class: "brand", aria: { current: ("page" if current_page?(root_path)) } %>
+      <%= link_to "Cafés", coffees_path, aria: { current: ("page" if current_page?(coffees_path)) } %>
+      <%= link_to "Aparelho", device_path, aria: { current: ("page" if current_page?(device_path)) } %>
+    </nav>
+    <p class="notice" data-offline-notice role="status">
+      Sem conexão com o Lifeboard. Dados de <%= data_time(@vault&.read_at) %>.
+    </p>
+    <% if @vault&.failing? %>
+      <p class="notice shown" role="status">Não consegui ler o vault. Dados de <%= data_time(@vault.read_at) %>.</p>
+    <% end %>
+    <main><%= yield %></main>
+    <footer>
+      <span>Dados de <%= data_time(@vault&.read_at) %></span>
+      <span data-copy-progress></span>
+    </footer>
   </body>
 </html>

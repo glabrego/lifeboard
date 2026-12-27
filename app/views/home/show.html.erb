@@ -1,0 +1,25 @@
+<h1 data-today><%= l(Date.current, format: :heading) %></h1>
+
+<section>
+  <h2><%= link_to "Café", coffees_path %> <span><%= @days.count %> dias até <%= l(@days.last, format: :short) %></span></h2>
+  <% if @last_brew %>
+    <p class="figure"><%= @brews_by_day.values.sum %> <small>extrações</small></p>
+    <ol class="days">
+      <% @days.each_with_index do |day, i| %>
+        <li class="<%= "last" if day == @days.last %>">
+          <span class="visually-hidden"><%= l(day, format: :short) %>: <%= @brews_by_day.fetch(day, 0) %></span>
+          <% @brews_by_day.fetch(day, 0).times do %><i></i><% end %>
+          <% if day == @days.last || i % 3 == 1 %><b aria-hidden="true"><%= day.day %></b><% end %>
+        </li>
+      <% end %>
+    </ol>
+    <p class="about">
+      A última foi <%= @last_brew.brew_method %> com o <%= link_to @last_brew.coffee.full_name, @last_brew.coffee %>,
+      em <%= l(@last_brew.brewed_on, format: :short) %>.
+    </p>
+    <p class="numbers"><%= brew_numbers(@last_brew) %></p>
+    <% if @last_brew.result %><p class="result"><%= @last_brew.result %></p><% end %>
+  <% else %>
+    <p class="about">Nenhuma extração lida do vault ainda.</p>
+  <% end %>
+</section>

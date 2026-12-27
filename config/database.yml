@@ -1,21 +1,23 @@
 default: &default
-  adapter: postgresql
-  encoding: unicode
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
-  host: <%= ENV.fetch("POSTGRES_HOST") %>
-  username: <%= ENV.fetch("POSTGRES_USER") %>
-  password: <%= ENV.fetch("POSTGRES_PASSWORD") %>
+  adapter: sqlite3
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  timeout: 5000
 
 development:
   <<: *default
-  database: lifeboard_development
+  database: storage/development.sqlite3
 
 test:
   <<: *default
-  database: lifeboard_test
+  database: storage/test.sqlite3
 
+# Real data stays outside the project folder. The application refuses to start
+# if it doesn't. See docs/decisions/0006-secrets-and-personal-data.md
 production:
-  <<: *default
-  database: lifeboard_production
-  username: lifeboard
-  password: <%= ENV['LIFEBOARD_DATABASE_PASSWORD'] %>
+  primary:
+    <<: *default
+    database: <%= Lifeboard::Paths.data_dir.join("production.sqlite3") %>
+  queue:
+    <<: *default
+    database: <%= Lifeboard::Paths.data_dir.join("production_queue.sqlite3") %>
+    migrations_paths: db/queue_migrate
