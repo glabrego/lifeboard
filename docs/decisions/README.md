@@ -14,3 +14,4 @@ for how these records work.
 | [0007](0007-vault-as-source-of-truth.md) | Keep the Obsidian vault as the source of truth | Accepted |
 | [0008](0008-agent-assisted-ingestion.md) | Ingest free text through an API, with an agent as interpreter | Proposed |
 | [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Proposed |
+| [0010](0010-offline-reading.md) | Read Lifeboard offline | Proposed |
