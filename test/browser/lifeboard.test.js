@@ -129,6 +129,24 @@ for (const browserType of [ chromium, webkit ]) {
       assert.equal(await page.evaluate(() => scrollY), place)
       assert.ok(await page.evaluate(() => window.samePage))
 
+      // Workouts have a list too, and each one leads to its day.
+      await page.getByRole("link", { name: "Treinos" }).click()
+      await page.getByRole("heading", { name: "Treinos" }).waitFor()
+      await page.waitForTimeout(400)
+      assert.equal(await page.locator(".rows a").count(), 2)
+      await page.locator(".rows a").last().click()
+      await page.getByRole("heading", { name: "Caminhada de quinta" }).waitFor()
+      const workout = new globalThis.URL(page.url()).pathname
+      assert.match(await page.locator("dl").innerText(), /5 km\s+Tempo\s+50 min/)
+      assert.equal(await page.locator("nav a[aria-current]").innerText(), "Treinos")
+      await page.waitForTimeout(400)
+      await page.getByRole("link", { name: "Ver o dia inteiro" }).click()
+      await page.getByText("ficou doce").waitFor()
+      await page.waitForTimeout(400)
+      await page.getByRole("link", { name: "Cafés" }).click()
+      await page.locator(`.rows a[href="${coffee}"]`).waitFor()
+      await page.waitForTimeout(400)
+
       // A change in the vault shows up by itself, on the open screen.
       await page.evaluate((path) => document.querySelector(`.rows a[href="${path}"]`).click(), coffee)
       await page.getByText("Um pouco amargo").waitFor()
@@ -157,7 +175,7 @@ for (const browserType of [ chromium, webkit ]) {
       await eventually(() => map.evaluate((image) => image.complete && image.naturalWidth === 960))
       const [ light, dark ] = await map.evaluate((image) => [ image.src, image.currentSrc ])
       assert.notEqual(light, dark)
-      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/aparelho", "Este aparelho" ] ]) {
+      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/treinos", "Treinos" ], [ workout, "Caminhada de quinta" ], [ "/aparelho", "Este aparelho" ] ]) {
         await other.goto(URL + path)
         await other.getByRole("heading", { name: title, exact: true }).waitFor()
         await other.locator(".notice", { hasText: "Sem conexão" }).waitFor()

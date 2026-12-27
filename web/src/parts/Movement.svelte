@@ -30,7 +30,7 @@
 
 {#if workouts}
   <section>
-    <h2>Movimento <span>{WEEKS} semanas</span></h2>
+    <h2><a href="/treinos">Movimento</a> <span>{WEEKS} semanas</span></h2>
     <p class="figure">
       {whole.format(total("km"))} <small>km em</small> {duration(total("minutes"))}
     </p>
