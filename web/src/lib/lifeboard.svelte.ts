@@ -1,4 +1,5 @@
 import { liveQuery } from "dexie"
+import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
 import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
@@ -82,6 +83,21 @@ class Lifeboard {
   refresh(): Promise<void> {
     if (this.left) return Promise.resolve()
     return this.#running ??= this.#sync().finally(() => { this.#running = undefined })
+  }
+
+  // Asks the server for a change and brings the result to this device. Throws
+  // when it isn't made: see api.ts.
+  async change<T = unknown>(method: Method, path: string, body?: unknown): Promise<T> {
+    try {
+      const answer = await send<T>(method, path, body)
+      // An update that was already running may have missed it.
+      await this.#running
+      await this.refresh()
+      return answer
+    } catch (error) {
+      if (error instanceof Unreachable) this.offline = true
+      throw error
+    }
   }
 
   // Removes everything from this device and stays out until asked to return.

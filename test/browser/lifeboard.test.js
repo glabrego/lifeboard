@@ -1,63 +1,24 @@
 // Opens Lifeboard in real browsers, with the server on, hanging, off and
 // updated. Uses the made-up vault.
-import { after, before, test } from "node:test"
+import { before, test } from "node:test"
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { networkInterfaces, tmpdir } from "node:os"
+import { readFileSync, writeFileSync } from "node:fs"
+import { networkInterfaces } from "node:os"
 import { join } from "node:path"
 import { chromium, webkit } from "playwright"
+import { dir, eventually, iso, isoYesterday, PORT, serve, stop, URL, writeDaily } from "./support.js"
 
-const PORT = 3499
-const URL = `http://localhost:${PORT}`
-const dir = mkdtempSync(join(tmpdir(), "lifeboard-"))
 const diary = join(dir, "vault/Notes/2030-01-02_08-00_diario-extracao-cafe-imaginario.md")
-const env = {
-  ...process.env, PORT, LIFEBOARD_CONFIG_DIR: dir, LIFEBOARD_DATA_DIR: join(dir, "data"),
-  LIFEBOARD_VAULT_PATH: join(dir, "vault"), LIFEBOARD_HOSTS: "localhost"
-}
-// The home screen shows the log of the day in which the test runs.
-const now = new Date()
-const iso = [ now.getFullYear(), now.getMonth() + 1, now.getDate() ].map((part) => String(part).padStart(2, "0")).join("-")
-const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-const isoYesterday = [ yesterday.getFullYear(), yesterday.getMonth() + 1, yesterday.getDate() ].map((part) => String(part).padStart(2, "0")).join("-")
-const daily = (day) => join(dir, `vault/Journal/${day.slice(0, 4)}/${day.slice(5, 7)}/${day}.md`)
-let server
 
 before(() => {
-  writeFileSync(join(dir, "root_key"), "ab".repeat(32), { mode: 0o600 })
-  cpSync("test/fixtures/vault", join(dir, "vault"), { recursive: true })
-  const log = readFileSync("test/fixtures/vault/Journal/2030/01/2030-01-10.md", "utf8")
-  for (const day of [ iso, isoYesterday ]) mkdirSync(join(daily(day), ".."), { recursive: true })
-  writeFileSync(daily(iso), log)
+  // The home screen shows the log of the day in which the test runs.
+  writeDaily(iso, readFileSync("test/fixtures/vault/Journal/2030/01/2030-01-10.md", "utf8"))
+  writeDaily(isoYesterday, "## Log\n\n- 07:00 — Ontem foi assim #log/casa\n")
   writeFileSync(join(dir, "vault/References/Horta.md"), [
     "---", "type: area", "---", "", `- [ ] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso}`, "  Só de manhã.",
     `- [ ] Colher 🔁 every day when done 📅 ${isoYesterday}`, `- [x] Podar ✅ ${iso}`, `- [x] Plantar ✅ ${isoYesterday}`, ""
   ].join("\n"))
-  writeFileSync(daily(isoYesterday), "## Log\n\n- 07:00 — Ontem foi assim #log/casa\n")
 })
-after(async () => { await stop(); rmSync(dir, { recursive: true, force: true }) })
-
-async function serve() {
-  server = spawn("bin/serve", { env, stdio: process.env.DEBUG_SERVER ? "inherit" : "ignore" })
-  await eventually(async () => (await (await fetch(`${URL}/api/v1/changes`)).json()).source.read_at, 60000)
-}
-
-async function stop() {
-  if (!server || server.exitCode !== null || server.signalCode !== null) return
-  const exited = new Promise((resolve) => server.once("exit", resolve))
-  server.kill("SIGTERM")
-  await exited
-}
-
-async function eventually(check, timeout = 15000) {
-  const limit = Date.now() + timeout
-  for (;;) {
-    if (await Promise.resolve().then(check).catch(() => false)) return
-    if (Date.now() > limit) throw new Error(`Timed out: ${check}`)
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
-}
 
 test("answers only on the local interface", { timeout: 90000 }, async () => {
   await serve()

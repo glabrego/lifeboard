@@ -26,6 +26,9 @@ module Lifeboard
     # The area whose tasks are left out on days off. Without it, none are.
     config.x.work_area = ENV["LIFEBOARD_WORK_AREA"].presence
 
+    # The Tailscale login that can change things. Without it, nobody can.
+    config.x.owner = ENV["LIFEBOARD_OWNER"].presence
+
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 

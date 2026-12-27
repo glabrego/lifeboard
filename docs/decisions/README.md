@@ -21,3 +21,4 @@ for how these records work.
 | [0014](0014-log-entries-and-cards.md) | Store the log as entries and cards | Accepted |
 | [0015](0015-numbers-from-log-entries.md) | Read the numbers for the charts from log entries | Accepted |
 | [0016](0016-tasks-from-project-notes.md) | Show tasks from the notes of projects and areas | Accepted |
+| [0017](0017-changes-only-by-the-owner.md) | Accept changes only from the owner, and only online | Accepted |

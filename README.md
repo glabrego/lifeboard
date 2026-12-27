@@ -56,6 +56,9 @@ root key away from the database backups.
 Tasks of work can be left out on weekends and holidays. Add the name of their
 area to `~/.config/lifeboard/lifeboard.env`, as `LIFEBOARD_WORK_AREA=Name`.
 
+Changes are accepted only from one Tailscale login. Add it to the same file, as
+`LIFEBOARD_OWNER=login`. Without it, Lifeboard only shows data.
+
 After updating the code, run `bin/install` again and restart `bin/serve`.
 
 ## Adding data
