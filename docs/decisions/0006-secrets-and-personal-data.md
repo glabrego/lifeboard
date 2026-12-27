@@ -11,9 +11,14 @@ forever, protected by a single key.
 
 ## Decision
 
-- Application keys and OAuth client secrets live in a configuration directory
-  outside the repository, readable only by the user that runs Lifeboard.
-- OAuth tokens are stored in the database with Active Record Encryption.
+- OAuth client secrets and tokens are stored in the database with Active
+  Record Encryption. Client secrets are entered in Lifeboard's own settings
+  page.
+- One root key stays outside both the database and the repository, in a file
+  readable only by the user that runs Lifeboard. The encryption keys and
+  `secret_key_base` are derived from it. It can't live in the database,
+  because it is what opens the database's encrypted fields.
+- Backups of the database and of the root key are kept in separate places.
 - Each integration asks for the narrowest access that works, read-only
   whenever the service offers it.
 - The database, logs, backups and screenshots with real data stay out of the
@@ -23,8 +28,12 @@ forever, protected by a single key.
 ## Consequences
 
 - A leak of this repository exposes no credentials or personal data.
-- Setting up a new machine means restoring that directory as well as the
-  database. Without the encryption keys, the tokens can't be read and each
-  service has to be authorized again.
-- Any program running as the same user on the machine can still read those
-  files.
+- A copy of the database alone doesn't reveal the credentials. Only the
+  credentials are encrypted, though: the rest of the personal data in it is
+  readable.
+- There is a single secret to protect outside the application. Setting up a
+  new machine means restoring it and the database.
+- If the root key is lost, the credentials have to be entered again and each
+  service authorized again. The remaining data isn't affected.
+- Any program running as the same user on the machine can still read both the
+  key and the database.
