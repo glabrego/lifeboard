@@ -24,3 +24,22 @@
 
 # Ignore master key for decrypting credentials and more.
 /config/master.key
+
+# Real data and credentials never go into this public repository.
+# See docs/decisions/0006-secrets-and-personal-data.md
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+*.dump
+*.sql.gz
+/backups/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+/config/credentials.yml.enc
