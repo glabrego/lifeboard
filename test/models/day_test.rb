@@ -38,6 +38,23 @@ class DayTest < ActiveSupport::TestCase
     assert_equal [ @ids[1] ], changed
   end
 
+  test "sends an entry again when its numbers change" do
+    line = "- 10:00 — [Caminhei](https://www.strava.com/activities/1) 5,0 km em 50 min #log/esporte"
+    write(line)
+    entry = @day.log_entries.sole
+    assert_equal({ kind: "walk", distance_m: 5000, duration_s: 3000 }, entry.to_device[:workout])
+
+    @last_change = Change.maximum(:id)
+    write(line)
+    assert_empty changed
+    write(line.sub("5,0", "5,5"))
+    assert_equal [ entry.id ], changed
+    assert_equal 5500, Workout.sole.distance_m
+
+    write("- 10:00 — Só texto")
+    assert_equal 0, Workout.count
+  end
+
   test "removes tags and cards with their entry" do
     write
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import Brews from "../parts/Brews.svelte"
-  import GrindChart from "../parts/GrindChart.svelte"
+  import LineChart from "../parts/LineChart.svelte"
   import { fullName, grindPoints } from "../lib/coffee"
   import type { Coffee } from "../lib/db"
   import { lifeboard } from "../lib/lifeboard.svelte"
@@ -34,7 +34,7 @@
 {#each charts as { method, points } (method)}
   <section>
     <h2>{method} <span>cliques por extração</span></h2>
-    <GrindChart {points} />
+    <LineChart {points} label="Cliques por extração" />
   </section>
 {/each}
 

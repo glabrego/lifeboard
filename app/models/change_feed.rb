@@ -3,7 +3,7 @@
 class ChangeFeed
   # Raise it when the shape of the data changes, together with SCHEMA in
   # web/src/lib/db.ts. Devices then get the new front end and start over.
-  SCHEMA = 2
+  SCHEMA = 3
   COLLECTIONS = { days: Day, entries: LogEntry, coffees: Coffee, brews: Brew }.freeze
 
   def initialize(epoch: nil, since: 0, limit: 2000)
