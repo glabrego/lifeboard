@@ -31,8 +31,9 @@ offline. No screen or subject is left out.
   looks current.
 - Offline use is read-only. Actions that need the server are disabled, and
   nothing is queued to be sent later.
-- Credentials aren't part of the copy because they never reach the browser,
-  online or offline. The settings page only shows whether each one is set.
+- Credentials aren't part of the copy because the server never sends a saved
+  one to the browser, online or offline. The settings page only shows whether
+  each one is set.
 - The app asks the browser for persistent storage, and has a button to delete
   the copy from the device.
 - Lifeboard is served from an origin of its own, not shared with other local
