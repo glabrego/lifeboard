@@ -19,3 +19,4 @@ for how these records work.
 | [0012](0012-svelte-front-end.md) | Build the front end with Svelte | Accepted |
 | [0013](0013-daily-log-as-home.md) | Make the daily log the home screen | Accepted |
 | [0014](0014-log-entries-and-cards.md) | Store the log as entries and cards | Accepted |
+| [0015](0015-numbers-from-log-entries.md) | Read the numbers for the charts from log entries | Proposed |

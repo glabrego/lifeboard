@@ -3,7 +3,7 @@ module Vault
   # of the note, with the cards written under it. The text keeps its Markdown.
   class DailyLog
     # Raise it when the result for the same note changes.
-    VERSION = 1
+    VERSION = 2
     PATTERN = "Journal/[0-9][0-9][0-9][0-9]/[0-9][0-9]/*.md"
     SECTION = /^## (?:📝 )?Log[ \t]*$\n?(.*?)(?=^## |\z)/m
     WEATHER = /\A---\n.*?^weather: *"?(.*?)"? *$.*?^---$/m
@@ -72,6 +72,7 @@ module Vault
         entry[:text] = entry[:text].rstrip
         entry[:tags] = entry[:text].gsub(/```.*?```|`[^`]*`/m, "").scan(TAG).flatten.uniq
         entry[:cards].map! { |card| finish_card(card) }
+        entry[:measures] = Measures.new(entry[:text], entry[:tags]).to_h
       end
 
       def finish_card(card)

@@ -93,6 +93,7 @@ for (const browserType of [ chromium, webkit ]) {
       // The log of today comes first, in the order of the note, then the charts.
       assert.deepEqual(await page.locator(".log time").allInnerTexts(), [ "08:12", "09:30", "08:50", "18:00" ])
       assert.ok(await page.evaluate(() => document.querySelector(".log").getBoundingClientRect().bottom <= document.querySelector(".days").getBoundingClientRect().top))
+      assert.match(await page.locator("section", { has: page.getByRole("heading", { name: "Movimento" }) }).innerText(), /5 km em 1 treino/)
       assert.equal(await page.locator(".log .card").count(), 3)
       assert.equal(await page.locator("details.card[open]").count(), 0)
       assert.match(await page.getByRole("link", { name: "Fulano" }).getAttribute("href"), /^obsidian:\/\/open\?vault=vault&file=Fulano%20de%20Tal$/)

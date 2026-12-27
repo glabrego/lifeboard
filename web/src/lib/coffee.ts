@@ -1,3 +1,4 @@
+import { linePoints } from "./charts"
 import { daysBefore } from "./dates"
 import type { Brew, Coffee } from "./db"
 
@@ -42,25 +43,6 @@ export function methods(brews: Brew[]): string[] {
   return [ ...totals ].sort((a, b) => b[1] - a[1]).map(([ method ]) => method)
 }
 
-// Fits a phone without scrolling, so the latest brew is always in sight.
-export const CHART = { width: 340, height: 112, margin: 20, maxStep: 58, label: 40, top: 26, plot: 56 }
-
 // How the grind changed from one brew to the next.
-export function grindPoints(brews: Brew[]) {
-  const known = brews.filter((brew) => brew.clicks !== null) as (Brew & { clicks: number })[]
-  if (known.length < 2) return []
-
-  const clicks = known.map((brew) => brew.clicks)
-  const low = Math.min(...clicks)
-  const range = Math.max(...clicks) - low
-  const step = Math.min((CHART.width - 2 * CHART.margin) / (known.length - 1), CHART.maxStep)
-  const labelsEvery = Math.ceil(CHART.label / step)
-
-  return known.map((brew, i) => ({
-    brew, clicks: brew.clicks,
-    x: Math.round((CHART.margin + i * step) * 10) / 10,
-    y: Math.round((CHART.top + (range ? 1 - (brew.clicks - low) / range : 0.5) * CHART.plot) * 10) / 10,
-    last: i === known.length - 1,
-    dated: (known.length - 1 - i) % labelsEvery === 0
-  }))
-}
+export const grindPoints = (brews: Brew[]) =>
+  linePoints(brews.filter((brew) => brew.clicks !== null).map(({ id, date, clicks }) => ({ id, date, value: clicks! })))

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -61,6 +61,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
     t.datetime "updated_at", null: false
     t.index ["date"], name: "index_days_on_date", unique: true
     t.index ["note_id"], name: "index_days_on_note_id", unique: true
+  end
+
+  create_table "fill_ups", force: :cascade do |t|
+    t.integer "log_entry_id", null: false
+    t.decimal "liters", precision: 6, scale: 2, null: false
+    t.decimal "total", precision: 8, scale: 2
+    t.decimal "price_per_liter", precision: 6, scale: 2
+    t.integer "odometer_km"
+    t.decimal "km_per_liter", precision: 5, scale: 1
+    t.index ["log_entry_id"], name: "index_fill_ups_on_log_entry_id", unique: true
   end
 
   create_table "images", force: :cascade do |t|
@@ -122,6 +132,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
     t.index ["path"], name: "index_notes_on_path", unique: true
   end
 
+  create_table "readings", force: :cascade do |t|
+    t.integer "log_entry_id", null: false
+    t.string "book", null: false
+    t.integer "percent", null: false
+    t.integer "minutes"
+    t.index ["log_entry_id"], name: "index_readings_on_log_entry_id", unique: true
+  end
+
   create_table "settings", force: :cascade do |t|
     t.string "name", null: false
     t.string "value", null: false
@@ -138,12 +156,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_180000) do
     t.index ["name"], name: "index_sources_on_name", unique: true
   end
 
+  create_table "workouts", force: :cascade do |t|
+    t.integer "log_entry_id", null: false
+    t.string "kind", null: false
+    t.integer "distance_m"
+    t.integer "duration_s"
+    t.index ["log_entry_id"], name: "index_workouts_on_log_entry_id", unique: true
+  end
+
   add_foreign_key "brews", "coffees"
   add_foreign_key "coffees", "notes"
   add_foreign_key "days", "notes"
+  add_foreign_key "fill_ups", "log_entries"
   add_foreign_key "log_card_images", "images"
   add_foreign_key "log_card_images", "log_cards"
   add_foreign_key "log_cards", "log_entries"
   add_foreign_key "log_entries", "days"
   add_foreign_key "log_entry_tags", "log_entries"
+  add_foreign_key "readings", "log_entries"
+  add_foreign_key "workouts", "log_entries"
 end

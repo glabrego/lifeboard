@@ -12,7 +12,23 @@ export interface Entry {
   text: string
   tags: string[]
   cards: Card[]
+  workout: Workout | null
+  fill_up: FillUp | null
+  reading: Reading | null
 }
+
+// Numbers read from the text of an entry.
+export interface Workout { kind: "ride" | "walk" | "run" | "swim" | "other", distance_m: number | null, duration_s: number | null }
+
+export interface FillUp {
+  liters: number
+  total: number | null
+  price_per_liter: number | null
+  odometer_km: number | null
+  km_per_liter: number | null
+}
+
+export interface Reading { book: string, percent: number, minutes: number | null }
 
 export interface Card {
   kind: "place" | "route" | "photo"
@@ -75,7 +91,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 2
+export const SCHEMA = 3
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">

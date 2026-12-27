@@ -9,6 +9,12 @@ export function daysBefore(iso: string, days: number): string {
   return isoDate(new Date(year, month - 1, day - days))
 }
 
+// Sunday is 0.
+export function weekday(iso: string): number {
+  const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
+  return new Date(year, month - 1, day).getDay()
+}
+
 export const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
 // Says the year only when it isn't the current one.

@@ -36,7 +36,7 @@ test("filters by method and by period, counting today", () => {
 test("draws the grind inside the chart, with the last brew always dated", () => {
   const points = grindPoints(Array.from({ length: 15 }, (_, i) => brew({ id: i, clicks: 70 + i })))
 
-  expect(points[0]).toMatchObject({ x: 20, y: 82 })
+  expect(points[0]).toMatchObject({ x: 20, y: 82, value: 70 })
   expect(points.at(-1)).toMatchObject({ x: 320, y: 26, last: true, dated: true })
   expect(grindPoints([ brew({ clicks: 70 }), brew({ clicks: 70 }) ]).map(({ y }) => y)).toEqual([ 54, 54 ])
   expect(grindPoints([ brew({ clicks: 70 }), brew({}) ])).toEqual([])

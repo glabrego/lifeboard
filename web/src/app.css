@@ -127,7 +127,21 @@ dt { font: .8125rem/1.8 var(--mono); color: var(--graphite); }
 .chart circle { fill: var(--ink); }
 .chart circle.last { fill: var(--signal); }
 .chart text { font: 11px var(--mono); fill: var(--graphite); text-anchor: middle; }
-.chart text.value { fill: var(--ink); }
+.chart text.value { fill: var(--ink); stroke: var(--paper); stroke-width: 4px; paint-order: stroke; }
+.chart text.start { text-anchor: start; }
+.chart text.end { text-anchor: end; }
+.bars { margin-top: 1rem; }
+.bars path { stroke: var(--soft); }
+.bars .ride { fill: var(--signal); }
+.bars .other { fill: var(--soft); }
+.key { display: flex; gap: 1.25rem; margin-top: .75rem; font: .8125rem var(--mono); color: var(--graphite); }
+.key span::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: .4rem; background: var(--soft); }
+.key .ride::before { background: var(--signal); }
+
+progress { display: block; width: 100%; max-width: 26rem; height: 6px; margin-top: 1rem; appearance: none; border: 0; background: var(--hair); }
+progress::-webkit-progress-bar { background: var(--hair); }
+progress::-webkit-progress-value { background: var(--ink); }
+progress::-moz-progress-bar { background: var(--ink); }
 
 footer { border-top: 1px solid var(--hair); padding-top: 1rem; }
 
