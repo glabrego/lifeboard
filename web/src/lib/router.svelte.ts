@@ -66,8 +66,9 @@ class Router {
     const deeper = depth(path) - depth(this.path)
     const inside = path.startsWith(`${this.path}/`) || this.path.startsWith(`${path}/`)
     document.documentElement.dataset.move = inside && this.path !== "/" && path !== "/" ? (deeper > 0 ? "in" : "out") : "across"
-    // Skipped transitions reject, for example when another one starts.
-    document.startViewTransition(change).finished.catch(() => {})
+    // Rejects when the animation is skipped, for example because another one
+    // started. The screen has changed anyway.
+    document.startViewTransition(change).ready.catch(() => {})
   }
 }
 
