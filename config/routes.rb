@@ -1,3 +1,14 @@
 Rails.application.routes.draw do
-  # For details on the DSL available within this file, see http://guides.rubyonrails.org/routing.html
+  get "up" => "rails/health#show", as: :rails_health_check
+
+  namespace :api, defaults: { format: :json } do
+    namespace :v1 do
+      resources :changes, only: :index
+    end
+    match "*path", to: "base#not_found", via: :all
+  end
+
+  # Every other address belongs to the front end, which has its own routes.
+  root "app#show"
+  get "*path", to: "app#show", constraints: ->(request) { !request.path.include?(".") }
 end

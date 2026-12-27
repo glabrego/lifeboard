@@ -1,0 +1,88 @@
+import "fake-indexeddb/auto"
+import { afterEach, beforeEach, expect, test } from "vitest"
+import { openDatabase, SCHEMA, type Brew, type Coffee, type Database } from "../src/lib/db"
+import { Outdated, sync, type Changes } from "../src/lib/sync"
+
+const coffee = (id: number, name = `Coffee ${id}`) => ({ id, name }) as Coffee
+const brew = (id: number, coffee_id: number) => ({ id, coffee_id }) as Brew
+
+function changes(part: Partial<Changes> & { coffees?: Coffee[], brews?: Brew[], gone?: number[] }): Changes {
+  const { coffees = [], brews = [], gone = [], ...rest } = part
+  return {
+    schema: SCHEMA, epoch: "a", reset: false, cursor: 1, more: false,
+    collections: { coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] } },
+    source: { read_at: "2030-01-10T12:00:00-03:00", failing: false }, ...rest
+  }
+}
+
+// Answers with each part in turn and remembers what was asked.
+function server(...parts: (Changes | Error)[]) {
+  const asked: string[] = []
+  return { asked, get: async (path: string) => {
+    asked.push(path)
+    const part = parts.shift()!
+    if (part instanceof Error) throw part
+    return part
+  } }
+}
+
+let db: Database
+let databases = 0
+beforeEach(() => { db = openDatabase(`test-${databases += 1}`) })
+afterEach(() => db.delete())
+
+const names = async () => (await db.coffees.toArray()).map((coffee) => coffee.name)
+
+test("asks for everything first and then only for what comes after", async () => {
+  const { asked, get } = server(
+    changes({ reset: true, cursor: 5, coffees: [ coffee(1), coffee(2) ], brews: [ brew(1, 1) ] }),
+    changes({ cursor: 7, coffees: [ coffee(1, "New name") ], gone: [ 2 ] })
+  )
+  await sync(db, get)
+  await sync(db, get)
+
+  expect(asked).toEqual([ "/api/v1/changes", "/api/v1/changes?epoch=a&since=5" ])
+  expect(await names()).toEqual([ "New name" ])
+  expect(await db.brews.count()).toBe(1)
+  expect(await db.state.get("copy")).toMatchObject({ cursor: 7, complete: true })
+})
+
+test("continues an interrupted copy from the last part it saved", async () => {
+  const interrupted = server(changes({ reset: true, cursor: 3, more: true, coffees: [ coffee(1) ] }), new Error("offline"))
+  await expect(sync(db, interrupted.get)).rejects.toThrow("offline")
+  expect(await db.state.get("copy")).toMatchObject({ cursor: 3, complete: false })
+
+  const { asked, get } = server(changes({ cursor: 6, coffees: [ coffee(2) ] }))
+  await sync(db, get)
+  expect(asked).toEqual([ "/api/v1/changes?epoch=a&since=3" ])
+  expect(await names()).toEqual([ "Coffee 1", "Coffee 2" ])
+  expect((await db.state.get("copy"))?.complete).toBe(true)
+})
+
+test("starts over when the server's database is another one", async () => {
+  await sync(db, server(changes({ reset: true, cursor: 9, coffees: [ coffee(1), coffee(2) ] })).get)
+  await sync(db, server(changes({ reset: true, epoch: "b", cursor: 2, coffees: [ coffee(8) ] })).get)
+
+  expect(await names()).toEqual([ "Coffee 8" ])
+  expect(await db.state.get("copy")).toMatchObject({ epoch: "b", cursor: 2 })
+})
+
+test("keeps the copy when the server fails or sends data it doesn't understand", async () => {
+  await sync(db, server(changes({ reset: true, coffees: [ coffee(1) ] })).get)
+
+  await expect(sync(db, server(new Error("down")).get)).rejects.toThrow("down")
+  await expect(sync(db, server(changes({ schema: SCHEMA + 1, reset: true })).get)).rejects.toThrow(Outdated)
+  expect(await names()).toEqual([ "Coffee 1" ])
+})
+
+test("doesn't undo what another tab saved in the meantime", async () => {
+  await sync(db, server(changes({ reset: true, cursor: 1, coffees: [ coffee(1, "Old") ] })).get)
+  await sync(db, async () => {
+    await db.coffees.put(coffee(1, "From the other tab"))
+    await db.state.update("copy", { cursor: 4 })
+    return changes({ cursor: 2, coffees: [ coffee(1, "Late") ] })
+  })
+
+  expect(await names()).toEqual([ "From the other tab" ])
+  expect((await db.state.get("copy"))?.cursor).toBe(4)
+})

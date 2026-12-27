@@ -16,10 +16,10 @@
 # Ignore uploaded files in development
 /storage/*
 
-/node_modules
-/yarn-error.log
+node_modules/
+/vendor/bundle
 
-/public/assets
+/dist
 .byebug_history
 
 # Ignore master key for decrypting credentials and more.

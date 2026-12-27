@@ -1,0 +1,30 @@
+#!/bin/bash
+# Prepares this machine to run Lifeboard with real data. Safe to run again: it
+# never replaces an existing root key or settings file.
+#
+#   bin/install /path/to/vault machine.tailnet.ts.net
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Services start with a short PATH, without asdf and the Ruby it manages.
+[ -d "$HOME/.asdf/shims" ] && export PATH="$HOME/.asdf/shims:/opt/homebrew/bin:$PATH"
+
+config="${LIFEBOARD_CONFIG_DIR:-$HOME/.config/lifeboard}"
+umask 077
+mkdir -p "$config"
+
+if [ ! -f "$config/root_key" ]; then
+  openssl rand -hex 32 > "$config/root_key"
+  echo "Root key created at $config/root_key. Keep a copy somewhere safe, away from the database backups."
+fi
+
+if [ ! -f "$config/lifeboard.env" ]; then
+  [ $# -eq 2 ] || { echo "Usage: bin/install /path/to/vault machine.tailnet.ts.net" >&2; exit 1; }
+  printf 'LIFEBOARD_VAULT_PATH=%q\nLIFEBOARD_HOSTS=%q\n' "$1" "$2" > "$config/lifeboard.env"
+  echo "Settings created at $config/lifeboard.env"
+fi
+
+git config core.hooksPath .githooks
+bundle check > /dev/null || bundle install
+npm ci --no-audit --no-fund
+npm run build
+echo "Ready. Start it with bin/serve"

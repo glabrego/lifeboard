@@ -1,0 +1,15 @@
+{
+  "name": "Lifeboard",
+  "short_name": "Lifeboard",
+  "id": "/",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#F4F3EF",
+  "background_color": "#F4F3EF",
+  "icons": [
+    { "src": "/icon.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icon.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

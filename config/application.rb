@@ -1,19 +1,32 @@
-require_relative 'boot'
+require_relative "boot"
 
-require 'rails/all'
+require "rails"
+require "active_model/railtie"
+require "active_job/railtie"
+require "active_record/railtie"
+require "action_controller/railtie"
+require "rails/test_unit/railtie"
 
-# Require the gems listed in Gemfile, including any gems
-# you've limited to :test, :development, or :production.
+require_relative "../lib/lifeboard/paths"
+require_relative "../lib/lifeboard/root_key"
+
 Bundler.require(*Rails.groups)
 
 module Lifeboard
   class Application < Rails::Application
-    # Initialize configuration defaults for originally generated Rails version.
-    config.load_defaults 5.2
+    config.load_defaults 8.1
+    config.api_only = true
+    config.autoload_lib(ignore: %w[assets tasks lifeboard])
 
-    # Settings in config/environments/* take precedence over those specified here.
-    # Application configuration can go into files in config/initializers
-    # -- all .rb files in that directory are automatically loaded after loading
-    # the framework and any gems in your application.
+    config.time_zone = "America/Sao_Paulo"
+
+    # Outside production, the vault is a folder of made-up notes.
+    config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH") { root.join("test/fixtures/vault").to_s })
+
+    # The front end is built into dist by Vite. "/" goes through AppController,
+    # which adds the security headers. See docs/decisions/0011 and 0012.
+    config.paths["public"] = "dist"
+    config.public_file_server.index_name = "not-served"
+    config.public_file_server.headers = { "cache-control" => "no-cache" }
   end
 end
