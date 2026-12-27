@@ -19,9 +19,12 @@ module Vault
       # vault without notes, so the last data is kept.
       raise Unavailable, "no brew diaries found in the vault" if diaries.empty?
       raise Unavailable, "no daily notes found in the vault" if logs.empty?
+      lists = task_lists
+      raise Unavailable, "no areas or projects found in the vault" if lists.empty?
 
-      changed = diaries.filter_map { |file| read_diary(file) } + logs.filter_map { |file| read_log(file) }
-      paths = (diaries + logs).to_set { |file| relative(file) }
+      changed = diaries.filter_map { |file| read_diary(file) } + lists.filter_map { |file, list| read_tasks(file, list) } +
+        logs.filter_map { |file| read_log(file) }
+      paths = (diaries + lists.keys + logs).to_set { |file| relative(file) }
       removed = Note.pluck(:path).reject { |path| paths.include?(path) }
       Note.where(path: removed).destroy_all
       (changed + removed).tap { |all| Image.delete_unused if all.any? }
@@ -37,6 +40,31 @@ module Vault
         end
       end
 
+      # Areas come first, because projects refer to them. Other notes in the same
+      # folder are only looked at, and nothing about them is kept.
+      def task_lists
+        known = Note.joins(:project).pluck(:path).to_set
+        lists = @vault.glob(TaskList::PATTERN).sort.to_h do |file|
+          text = file.read(encoding: "UTF-8")
+          # An empty file is more likely a sync problem than a note that changed.
+          [ file, text.blank? && known.include?(relative(file)) ? nil : TaskList.new(text) ]
+        end
+        lists.select { |_, list| list.nil? || list.found? }.sort_by { |file, list| [ list&.kind == "area" ? 0 : 1, file.to_s ] }.to_h
+      end
+
+      def read_tasks(file, list)
+        return unless list
+
+        name = file.basename(".md").to_s.unicode_normalize(:nfc)
+        area = list.area_name && Project.find_by(kind: "area", name: list.area_name.unicode_normalize(:nfc))
+        content = [ list.kind, list.archived?, list.tasks.to_json ]
+        read_note(file, digest: [ TaskList::VERSION, area&.id.to_s, *content ]) do |note|
+          project = note.project || note.build_project
+          project.update!(name:, area:, kind: list.kind, archived: list.archived?)
+          project.replace_tasks(list.tasks)
+        end
+      end
+
       def read_log(file)
         date = Date.strptime(file.basename(".md").to_s, "%Y-%m-%d")
         text = file.read(encoding: "UTF-8")
@@ -47,7 +75,7 @@ module Vault
         read_note(file, digest: [ DailyLog::VERSION, text, *stamps ]) do |note|
           if log.found?
             day = note.day || note.build_day
-            day.update!(date:, weather: log.weather)
+            day.update!(date:, weather: log.weather, day_off: log.day_off?)
             day.replace_entries(log.entries.map { |entry| with_images(entry) })
           elsif text.present? # An empty file is more likely a sync problem.
             note.day&.destroy!

@@ -23,6 +23,9 @@ module Lifeboard
     # Outside production, the vault is a folder of made-up notes.
     config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH") { root.join("test/fixtures/vault").to_s })
 
+    # The area whose tasks are left out on days off. Without it, none are.
+    config.x.work_area = ENV["LIFEBOARD_WORK_AREA"].presence
+
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 

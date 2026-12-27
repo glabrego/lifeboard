@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -59,6 +59,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
     t.string "weather"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "day_off", default: false, null: false
     t.index ["date"], name: "index_days_on_date", unique: true
     t.index ["note_id"], name: "index_days_on_note_id", unique: true
   end
@@ -132,6 +133,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
     t.index ["path"], name: "index_notes_on_path", unique: true
   end
 
+  create_table "projects", force: :cascade do |t|
+    t.integer "note_id", null: false
+    t.integer "area_id"
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.boolean "archived", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["area_id"], name: "index_projects_on_area_id"
+    t.index ["note_id"], name: "index_projects_on_note_id", unique: true
+  end
+
   create_table "readings", force: :cascade do |t|
     t.integer "log_entry_id", null: false
     t.string "book", null: false
@@ -156,6 +169,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
     t.index ["name"], name: "index_sources_on_name", unique: true
   end
 
+  create_table "tasks", force: :cascade do |t|
+    t.integer "project_id", null: false
+    t.integer "position", null: false
+    t.text "text", null: false
+    t.text "description"
+    t.string "status", null: false
+    t.string "priority"
+    t.string "recurrence"
+    t.date "due_on"
+    t.date "done_on"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["done_on"], name: "index_tasks_on_done_on"
+    t.index ["due_on"], name: "index_tasks_on_due_on"
+    t.index ["project_id"], name: "index_tasks_on_project_id"
+    t.index ["status"], name: "index_tasks_on_status"
+  end
+
   create_table "workouts", force: :cascade do |t|
     t.integer "log_entry_id", null: false
     t.string "kind", null: false
@@ -173,6 +204,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_210000) do
   add_foreign_key "log_cards", "log_entries"
   add_foreign_key "log_entries", "days"
   add_foreign_key "log_entry_tags", "log_entries"
+  add_foreign_key "projects", "notes"
+  add_foreign_key "projects", "projects", column: "area_id"
   add_foreign_key "readings", "log_entries"
+  add_foreign_key "tasks", "projects"
   add_foreign_key "workouts", "log_entries"
 end

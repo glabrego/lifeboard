@@ -30,6 +30,10 @@ before(() => {
   const log = readFileSync("test/fixtures/vault/Journal/2030/01/2030-01-10.md", "utf8")
   for (const day of [ iso, isoYesterday ]) mkdirSync(join(daily(day), ".."), { recursive: true })
   writeFileSync(daily(iso), log)
+  writeFileSync(join(dir, "vault/References/Horta.md"), [
+    "---", "type: area", "---", "", `- [ ] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso}`, "  Só de manhã.",
+    `- [ ] Colher 🔁 every day when done 📅 ${isoYesterday}`, `- [x] Podar ✅ ${iso}`, `- [x] Plantar ✅ ${isoYesterday}`, ""
+  ].join("\n"))
   writeFileSync(daily(isoYesterday), "## Log\n\n- 07:00 — Ontem foi assim #log/casa\n")
 })
 after(async () => { await stop(); rmSync(dir, { recursive: true, force: true }) })
@@ -108,6 +112,25 @@ for (const browserType of [ chromium, webkit ]) {
       await page.getByRole("link", { name: /^Dia anterior/ }).click()
       await page.getByText("Ontem foi assim").waitFor()
       assert.equal(new globalThis.URL(page.url()).pathname, `/dias/${isoYesterday}`)
+      assert.match(await page.locator("section", { has: page.getByRole("heading", { name: "Concluídas" }) }).innerText(), /Plantar/)
+      assert.equal(await page.locator(".open-tasks").count(), 0)
+      await page.waitForTimeout(400)
+      await page.goBack()
+      await page.getByText("ficou doce").waitFor()
+      await page.waitForTimeout(400)
+
+      // Open tasks take one line above the log, and lead to the whole list.
+      const open = page.locator(".open-tasks")
+      const count = Number.parseInt(await open.innerText())
+      assert.ok(await page.evaluate(() => document.querySelector(".open-tasks").getBoundingClientRect().bottom <= document.querySelector(".log").getBoundingClientRect().top))
+      await open.click()
+      await page.getByRole("heading", { name: "Tarefas", exact: true }).waitFor()
+      const tasks = page.locator(".tasks:not(.done)")
+      assert.equal(await tasks.locator("li").count(), count)
+      assert.match(await tasks.first().innerText(), /Regar as plantas\s+Horta · prioridade média/)
+      await page.getByText("Detalhes").first().click()
+      await page.getByText("Só de manhã.").waitFor()
+      assert.match(await page.locator(".tasks.done").innerText(), /Podar/)
       await page.waitForTimeout(400)
       await page.goBack()
       await page.getByText("ficou doce").waitFor()
@@ -175,7 +198,7 @@ for (const browserType of [ chromium, webkit ]) {
       await eventually(() => map.evaluate((image) => image.complete && image.naturalWidth === 960))
       const [ light, dark ] = await map.evaluate((image) => [ image.src, image.currentSrc ])
       assert.notEqual(light, dark)
-      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/treinos", "Treinos" ], [ workout, "Caminhada de quinta" ], [ "/aparelho", "Este aparelho" ] ]) {
+      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/tarefas", "Tarefas" ], [ "/treinos", "Treinos" ], [ workout, "Caminhada de quinta" ], [ "/aparelho", "Este aparelho" ] ]) {
         await other.goto(URL + path)
         await other.getByRole("heading", { name: title, exact: true }).waitFor()
         await other.locator(".notice", { hasText: "Sem conexão" }).waitFor()

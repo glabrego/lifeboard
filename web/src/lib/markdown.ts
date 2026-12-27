@@ -88,7 +88,7 @@ export function parseBlocks(text: string): Block[] {
     } else if (fence) {
       code = []
     } else {
-      const item = line.match(/^(\s+)[-*] (.*)$/)
+      const item = line.match(/^(\s*)[-*] (.*)$/)
       const quote = line.match(/^\s*> ?(.*)$/)
       if (item) blocks.push({ item: parseInline(item[2]!), depth: Math.max(Math.floor(item[1]!.replaceAll("\t", "  ").length / 2), 1) })
       else if (quote) blocks.push({ quote: parseInline(quote[1]!) })

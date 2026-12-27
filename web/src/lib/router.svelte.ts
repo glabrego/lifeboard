@@ -1,7 +1,7 @@
 import { flushSync } from "svelte"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "device" | "missing" }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "device" | "missing" }
   | { screen: "coffee" | "workout", id: number }
   | { screen: "day", date: string }
 
@@ -9,6 +9,7 @@ export function match(path: string): Route {
   if (path === "/") return { screen: "home" }
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/treinos") return { screen: "workouts" }
+  if (path === "/tarefas") return { screen: "tasks" }
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
   if (day) return { screen: "day", date: day[1]! }

@@ -17,6 +17,12 @@ export function weekday(iso: string): number {
 
 export const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
 
+// "seg, 28/12"
+export function dayAndDate(iso: string): string {
+  const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
+  return `${new Date(year, month - 1, day).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}, ${shortDate(iso)}`
+}
+
 // Says the year only when it isn't the current one.
 export function heading(iso: string, today = iso): string {
   const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]

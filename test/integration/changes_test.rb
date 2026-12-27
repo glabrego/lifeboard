@@ -4,7 +4,7 @@ class ChangesTest < ActionDispatch::IntegrationTest
   test "works before anything was read" do
     feed = changes
 
-    assert_equal [ [], [], [], [] ], feed["collections"].values.map { |collection| collection["saved"] }
+    assert_equal [ [] ] * 6, feed["collections"].values.map { |collection| collection["saved"] }
     assert_nil feed["source"]["read_at"]
   end
 
@@ -13,7 +13,7 @@ class ChangesTest < ActionDispatch::IntegrationTest
       read_vault(vault)
       first = changes
       assert first["reset"]
-      assert_equal [ 2, 6, 2, 5 ], sizes(first)
+      assert_equal [ 2, 6, 2, 5, 3, 6 ], sizes(first)
       assert_empty sizes(changes(first)).reject(&:zero?)
 
       edit(vault, IMAGINARIO, "Um pouco amargo", "Amargo")
@@ -21,7 +21,7 @@ class ChangesTest < ActionDispatch::IntegrationTest
       second = changes(first)
 
       assert_not second["reset"]
-      assert_equal [ 0, 0, 0, 1 ], sizes(second)
+      assert_equal [ 0, 0, 0, 1, 0, 0 ], sizes(second)
       assert_equal "Amargo", second["collections"]["brews"]["saved"].sole["result"]
     end
   end
@@ -72,8 +72,8 @@ class ChangesTest < ActionDispatch::IntegrationTest
       break unless parts.last["more"]
     end
 
-    assert_equal 3, parts.size
-    assert_equal [ 2, 6, 2, 5 ], parts.map { |part| sizes(part) }.transpose.map(&:sum)
+    assert_equal 5, parts.size
+    assert_equal [ 2, 6, 2, 5, 3, 6 ], parts.map { |part| sizes(part) }.transpose.map(&:sum)
   end
 
   test "says that the vault can't be read, without the reason" do

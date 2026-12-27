@@ -2,8 +2,10 @@
   import { heading, shortDate } from "../lib/dates"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { dayPath, neighbours } from "../lib/log"
+  import { doneOn, isDayOff, openTasks } from "../lib/tasks"
   import { router } from "../lib/router.svelte"
   import Card from "./Card.svelte"
+  import TaskList from "./TaskList.svelte"
   import EntryText from "./EntryText.svelte"
 
   let { date }: { date: string } = $props()
@@ -13,6 +15,9 @@
   const { before, after } = $derived(neighbours(lifeboard.days, date))
   // Today is always one step after the last day, even before the first entry.
   const next = $derived(after?.date ?? (date < today ? today : undefined))
+
+  const open = $derived(date === today ? openTasks(lifeboard.tasks, today, isDayOff(today, day)).total : 0)
+  const done = $derived(date < today ? doneOn(lifeboard.tasks, date) : [])
 
   function choose(event: Event & { currentTarget: HTMLInputElement }) {
     const chosen = event.currentTarget.value
@@ -28,6 +33,10 @@
 
 <h1>{heading(date, today)}</h1>
 {#if day?.weather}<p class="lead">{day.weather}</p>{/if}
+
+{#if date === today}
+  <a class="open-tasks" href="/tarefas">{open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
+{/if}
 
 <section aria-label="Log do dia">
   {#if day?.entries.length}
@@ -45,7 +54,15 @@
   {:else}
     <p class="about">{date === today ? "Nada no log de hoje ainda." : "Nada no log deste dia."}</p>
   {/if}
-  {#if before}
-    <p class="before"><a href={dayPath(before.date, today)}>‹ {heading(before.date, today)}</a></p>
-  {/if}
 </section>
+
+{#if done.length}
+  <section>
+    <h2>Concluídas <span>{done.length}</span></h2>
+    <TaskList tasks={done} done />
+  </section>
+{/if}
+
+{#if before}
+  <p class="before"><a href={dayPath(before.date, today)}>‹ {heading(before.date, today)}</a></p>
+{/if}

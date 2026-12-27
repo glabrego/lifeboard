@@ -5,6 +5,7 @@ import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
 import { Outdated, sync } from "./sync"
+import { withProjects, type ProjectTask } from "./tasks"
 import { workouts } from "./workouts"
 
 const LEFT = "lifeboard-left"
@@ -16,6 +17,7 @@ class Lifeboard {
   days = $state.raw<LogDay[]>([])
   coffees = $state.raw<Coffee[]>([])
   brews = $state.raw<Brew[]>([])
+  tasks = $state.raw<ProjectTask[]>([])
   copy = $state.raw<Copy>()
   today = $state(isoDate(new Date()))
   offline = $state(false)
@@ -51,6 +53,10 @@ class Lifeboard {
         Promise.all([ db.coffees.toArray(), db.brews.toArray() ])), ([ coffees, brews ]) => {
         this.coffees = coffees
         this.brews = brews.sort(inOrder)
+      }),
+      this.#watch(() => db.transaction("r", db.projects, db.tasks, () =>
+        Promise.all([ db.projects.toArray(), db.tasks.toArray() ])), ([ projects, tasks ]) => {
+        this.tasks = withProjects(tasks, projects)
       }),
       this.#watch(() => db.state.get("copy"), (copy) => { this.copy = copy })
     ])

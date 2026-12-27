@@ -3,7 +3,7 @@ require "test_helper"
 class Vault::ReaderTest < ActiveSupport::TestCase
   test "reads every diary once and then only what changed" do
     with_vault do |vault|
-      assert_equal 5, read_vault(vault).size
+      assert_equal 8, read_vault(vault).size
       assert_equal [ 2, 5 ], [ Coffee.count, Brew.count ]
       assert_empty read_vault(vault)
 
@@ -109,6 +109,34 @@ class Vault::ReaderTest < ActiveSupport::TestCase
       note.write("## Diário\n")
       read_vault(vault)
       assert_equal [ 1, 2, 0 ], [ Day, LogEntry, Image ].map(&:count)
+    end
+  end
+
+  test "keeps nothing about notes that aren't areas or projects" do
+    with_vault do |vault|
+      read_vault(vault)
+      assert_equal %w[ Casa Site\ novo Trabalho ], Project.order(:name).pluck(:name)
+      assert_not Note.exists?(path: "References/Fulano de Tal.md")
+
+      note = vault.join("References/Casa.md")
+      text = note.read
+      note.write("") # A sync problem.
+      read_vault(vault)
+      assert Project.exists?(name: "Casa")
+
+      note.write(text.sub("type: area", "type: note"))
+      read_vault(vault)
+      assert_equal [ 2, 2 ], [ Project.count, Task.count ]
+    end
+  end
+
+  test "knows the days in which the note leaves out tasks of work" do
+    with_vault do |vault|
+      note = vault.join("Journal/2030/01/2030-01-10.md")
+      note.write(note.read.sub("## Log", "```tasks\nnot done\n# folga: sem tarefas de trabalho\n```\n\n## Log"))
+      read_vault(vault)
+
+      assert_equal [ false, true ], Day.order(:date).pluck(:day_off)
     end
   end
 end

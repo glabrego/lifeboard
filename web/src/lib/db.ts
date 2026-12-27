@@ -1,7 +1,7 @@
 import { Dexie, type EntityTable } from "dexie"
 
 // A day of the daily log.
-export interface Day { id: number, date: string, weather: string | null }
+export interface Day { id: number, date: string, weather: string | null, day_off: boolean }
 
 // A line of the log. The text has Markdown: see markdown.ts.
 export interface Entry {
@@ -78,6 +78,29 @@ export interface Brew {
   result: string | null
 }
 
+// A note with tasks: an area, or a project that may belong to one.
+export interface Project {
+  id: number
+  name: string
+  kind: "area" | "project"
+  area_id: number | null
+  archived: boolean
+  work: boolean
+}
+
+export interface Task {
+  id: number
+  project_id: number
+  position: number
+  text: string
+  description: string | null
+  status: "open" | "done" | "cancelled"
+  priority: "high" | "medium" | "low" | null
+  recurrence: string | null
+  due_on: string | null
+  done_on: string | null
+}
+
 // How far this device's copy goes.
 export interface Copy {
   key: "copy"
@@ -91,13 +114,15 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 3
+export const SCHEMA = 4
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
   entries: EntityTable<Entry, "id">
   coffees: EntityTable<Coffee, "id">
   brews: EntityTable<Brew, "id">
+  projects: EntityTable<Project, "id">
+  tasks: EntityTable<Task, "id">
   state: EntityTable<Copy, "key">
 }
 
@@ -105,6 +130,7 @@ export function openDatabase(name = "lifeboard"): Database {
   const db = new Dexie(name) as Database
   db.version(1).stores({ coffees: "id", brews: "id", state: "key" })
   db.version(2).stores({ days: "id", entries: "id" })
+  db.version(3).stores({ projects: "id", tasks: "id" })
   return db
 }
 

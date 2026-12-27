@@ -8,11 +8,13 @@
   import Coffees from "./screens/Coffees.svelte"
   import Device from "./screens/Device.svelte"
   import Home from "./screens/Home.svelte"
+  import Tasks from "./screens/Tasks.svelte"
   import Workout from "./screens/Workout.svelte"
   import Workouts from "./screens/Workouts.svelte"
 
   const tabs = [
     { path: "/", name: "Início", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4z" },
+    { path: "/tarefas", name: "Tarefas", icon: "M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M11.5 6.5H20M11.5 13H20M11.5 19.5H20" },
     { path: "/cafes", name: "Cafés", icon: "M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3" },
     { path: "/treinos", name: "Treinos", icon: "M7 6v12M17 6v12M4 9v6M20 9v6M7 12h10" },
     { path: "/aparelho", name: "Aparelho", icon: "M7 3h10v18H7zM11 18h2" }
@@ -33,7 +35,7 @@
     if (coffee) return fullName(coffee)
     if (workout) return workout.title
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", device: "Aparelho", home: "", coffee: "", workout: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", device: "Aparelho", home: "", coffee: "", workout: "", missing: "" }[route.screen]
   })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
@@ -65,6 +67,8 @@
     <Home />
   {:else if route.screen === "day"}
     {#key route.date}<DayLog date={route.date} />{/key}
+  {:else if route.screen === "tasks"}
+    <Tasks />
   {:else if route.screen === "coffees"}
     <Coffees />
   {:else if coffee}
