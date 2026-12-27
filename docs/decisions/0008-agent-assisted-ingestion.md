@@ -1,6 +1,6 @@
 # 0008. Ingest free text through an API, with an agent as interpreter
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context

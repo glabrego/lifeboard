@@ -1,6 +1,7 @@
 # 0004. Lifeboard collects its own data
 
-- Status: Accepted
+- Status: Accepted, with exceptions in [0008](0008-agent-assisted-ingestion.md)
+  and [0009](0009-chat-with-the-assistant.md)
 - Date: 2026-12-27
 
 ## Context

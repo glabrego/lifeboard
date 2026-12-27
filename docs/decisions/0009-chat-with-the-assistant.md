@@ -1,6 +1,6 @@
 # 0009. Chat with the assistant inside Lifeboard
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
