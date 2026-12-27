@@ -16,19 +16,23 @@ added to the Home Screen.
 
 ## Decision
 
-Lifeboard is an installable web app that can be read offline.
+Lifeboard is an installable web app, and everything it shows can be read
+offline. No screen or subject is left out.
 
 - With a connection, pages come from the server and a copy is kept on the
   device. When the server can't be reached within a few seconds, the copy is
   shown.
-- The main screens are saved on every visit, even the ones that weren't
-  opened, so they are available offline.
+- The copy covers every screen with its full history, including images, the
+  chat history (0009) and the settings page, whether or not they were opened
+  before. After the first full copy, only what changed is downloaded.
+- Offline support is part of finishing a screen. Filters and periods work from
+  the data on the device, without asking the server.
 - An offline page says so and shows when its data was updated. Old data never
   looks current.
 - Offline use is read-only. Actions that need the server are disabled, and
   nothing is queued to be sent later.
-- Settings, the chat (0009) and anything with credentials are never saved on
-  the device.
+- Credentials aren't part of the copy because they never reach the browser,
+  online or offline. The settings page only shows whether each one is set.
 - The app asks the browser for persistent storage, and has a button to delete
   the copy from the device.
 - Lifeboard is served from an origin of its own, not shared with other local
@@ -36,14 +40,20 @@ Lifeboard is an installable web app that can be read offline.
 
 ## Consequences
 
-- The dashboard opens without internet, without Tailscale and while the
-  server is down, with the data from the last visit.
+- Lifeboard opens without internet, without Tailscale and while the server is
+  down, with the data from the last completed update.
+- The copy is updated while Lifeboard is open. iPhones don't let a web app
+  refresh it in the background on a schedule.
+- Every screen costs more to build, because it has to work without the server.
+- The first copy takes longer, and closing the app before it ends leaves it
+  incomplete. Lifeboard shows the progress and resumes on the next visit.
 - A device that has never opened Lifeboard has nothing to show offline, and
   one that hasn't opened it for days shows data from that day.
 - On iPhone, it needs to be added to the Home Screen to be reliable. The
   system can still delete the copy when storage runs low.
-- Personal data is stored on each device, protected only by the device's own
-  lock. Removing a device from Tailscale doesn't delete its copy.
+- All of the personal data in Lifeboard, including health records and chat
+  history, is stored on each device, protected only by the device's own lock.
+  Removing a device from Tailscale doesn't delete its copy.
 - The Tailscale identity check happens on the server, so it doesn't apply to
   a copy already on the device.
 - Saved pages can outlive a new version of the app, so the copy is versioned

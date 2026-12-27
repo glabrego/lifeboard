@@ -38,8 +38,9 @@ screen works with real data.
 - To record something, the assistant writes to the vault and submits the data
   through the ingestion API (0008). The chat has no other path to the
   database.
-- The assistant keeps the conversation history. Lifeboard stores only the
-  conversation's identifier.
+- The assistant keeps the conversation history. The Lifeboard server stores
+  only the conversation's identifier, and devices keep a copy to read offline
+  (0010).
 - The code depends on a small chat interface of its own, so the assistant can
   be replaced.
 
