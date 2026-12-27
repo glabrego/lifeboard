@@ -1,0 +1,40 @@
+#!/bin/bash
+# Blocks database files and anything that looks like a credential.
+# Reports the file and the rule, never the value. See docs/decisions/0006.
+# False positive? Fix the rule here instead of using --no-verify.
+
+export LC_ALL=C  # file contents may be binary
+blocked=0
+block() { printf 'blocked: %s (%s)\n' "$1" "$2" >&2; blocked=1; }
+
+secret_formats='GOCSPX-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|ya29\.[A-Za-z0-9_-]{20,}|1//0[A-Za-z0-9_-]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9_-]{30,}|xox[abprs]-[A-Za-z0-9-]{20,}|AKIA[A-Z0-9]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----'
+assignments='(secret|token|password|passwd|api_?key|private_?key|root_?key|master_?key|key_base)[A-Za-z0-9_]*["'"'"']?[[:space:]]*(=>|[:=])[[:space:]]*["'"'"']?[A-Za-z0-9_/+-]{20,}'
+
+while IFS= read -r -d '' file; do
+  name=$(basename "$file" | tr '[:upper:]' '[:lower:]')
+  case "$name" in
+    *.sqlite|*.sqlite3|*.sqlite-*|*.sqlite3-*|*.db|*.db-wal|*.db-shm|*.db-journal|*.dump|*.sql.gz)
+      block "$file" "database file"; continue ;;
+    .env.example) ;;
+    .env|.env.*|*.key|*.pem|*.p12|credentials*.json|client_secret*.json|*token*.json|credentials.yml.enc)
+      block "$file" "credentials file"; continue ;;
+  esac
+
+  # A database keeps its signature even when renamed.
+  if [ "$(git show ":$file" 2>/dev/null | head -c 15 | tr -d '\0')" = "SQLite format 3" ]; then
+    block "$file" "SQLite database"; continue
+  fi
+
+  added=$(git diff --cached --no-color --no-ext-diff -U0 -- ":(literal)$file" | grep -a '^+' | grep -av '^+++ ')
+  if printf '%s\n' "$added" | grep -aqE -e "$secret_formats"; then
+    block "$file" "known credential format"
+  # Real values have digits; long method and constant names usually don't.
+  elif printf '%s\n' "$added" | grep -aoiE -e "$assignments" | grep -aqE '[=:>][^=:>]*[0-9][^=:>]*$'; then
+    block "$file" "looks like a credential value"
+  fi
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+
+if [ "$blocked" -ne 0 ]; then
+  echo 'Commit stopped: this repository is public. Unstage the files above.' >&2
+  exit 1
+fi

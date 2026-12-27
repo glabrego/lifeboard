@@ -25,6 +25,20 @@ forever, protected by a single key.
   repository. Seeds and test fixtures use made-up data.
 - `config/credentials.yml.enc` isn't used.
 
+Three safeguards keep data out of Git:
+
+1. The database with real data lives in a data directory outside the project
+   folder, so `git add` can't reach it. In production, the application refuses
+   to start if the database path is inside the project folder.
+2. `.gitignore` covers database, backup and credential files, including the
+   development and test databases.
+3. A pre-commit hook in `.githooks/` blocks database files, even renamed, and
+   anything that looks like a credential. `bin/setup` enables it in each
+   clone.
+
+Only the structure of the database is committed: migrations and the schema
+file.
+
 ## Consequences
 
 - A leak of this repository exposes no credentials or personal data.
@@ -35,5 +49,8 @@ forever, protected by a single key.
   new machine means restoring it and the database.
 - If the root key is lost, the credentials have to be entered again and each
   service authorized again. The remaining data isn't affected.
+- The hook only protects clones where it is enabled, can be skipped with
+  `--no-verify`, and recognizes known patterns, not every possible secret or
+  piece of personal data.
 - Any program running as the same user on the machine can still read both the
   key and the database.
