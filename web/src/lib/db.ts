@@ -1,5 +1,37 @@
 import { Dexie, type EntityTable } from "dexie"
 
+// A day of the daily log.
+export interface Day { id: number, date: string, weather: string | null }
+
+// A line of the log. The text has Markdown: see markdown.ts.
+export interface Entry {
+  id: number
+  day_id: number
+  position: number
+  time: string | null
+  text: string
+  tags: string[]
+  cards: Card[]
+}
+
+export interface Card {
+  kind: "place" | "route" | "photo"
+  title: string
+  subtitle: string | null
+  url: string | null
+  note: string | null
+  collapsed: boolean
+  images: CardImage[]
+}
+
+export interface CardImage {
+  digest: string
+  width: number
+  height: number
+  position: number
+  theme: "light" | "dark" | null
+}
+
 export interface Coffee {
   id: number
   name: string
@@ -7,7 +39,7 @@ export interface Coffee {
   package: string | null
   details: [ string, string ][]
   problems: { line?: number, reason: string }[]
-  note_url: string
+  note: string
 }
 
 export interface Brew {
@@ -33,17 +65,21 @@ export interface Brew {
 // How far this device's copy goes.
 export interface Copy {
   key: "copy"
+  schema: number
   epoch: string
   cursor: number
   complete: boolean
   readAt: string | null
   failing: boolean
+  vault: string
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 1
+export const SCHEMA = 2
 
 export type Database = Dexie & {
+  days: EntityTable<Day, "id">
+  entries: EntityTable<Entry, "id">
   coffees: EntityTable<Coffee, "id">
   brews: EntityTable<Brew, "id">
   state: EntityTable<Copy, "key">
@@ -52,12 +88,13 @@ export type Database = Dexie & {
 export function openDatabase(name = "lifeboard"): Database {
   const db = new Dexie(name) as Database
   db.version(1).stores({ coffees: "id", brews: "id", state: "key" })
+  db.version(2).stores({ days: "id", entries: "id" })
   return db
 }
 
 export function clearDatabase(db: Database): Promise<void> {
-  return db.transaction("rw", db.coffees, db.brews, db.state, async () => {
-    await Promise.all([ db.coffees.clear(), db.brews.clear(), db.state.clear() ])
+  return db.transaction("rw", db.tables, async () => {
+    await Promise.all(db.tables.map((table) => table.clear()))
   })
 }
 

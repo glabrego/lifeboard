@@ -1,17 +1,17 @@
 import "fake-indexeddb/auto"
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { openDatabase, SCHEMA, type Brew, type Coffee, type Database } from "../src/lib/db"
+import { openDatabase, SCHEMA, type Brew, type Coffee, type Database, type Day } from "../src/lib/db"
 import { Outdated, sync, type Changes } from "../src/lib/sync"
 
 const coffee = (id: number, name = `Coffee ${id}`) => ({ id, name }) as Coffee
 const brew = (id: number, coffee_id: number) => ({ id, coffee_id }) as Brew
 
-function changes(part: Partial<Changes> & { coffees?: Coffee[], brews?: Brew[], gone?: number[] }): Changes {
-  const { coffees = [], brews = [], gone = [], ...rest } = part
+function changes(part: Partial<Changes> & { days?: Day[], coffees?: Coffee[], brews?: Brew[], gone?: number[] }): Changes {
+  const { days = [], coffees = [], brews = [], gone = [], ...rest } = part
   return {
     schema: SCHEMA, epoch: "a", reset: false, cursor: 1, more: false,
-    collections: { coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] } },
-    source: { read_at: "2030-01-10T12:00:00-03:00", failing: false }, ...rest
+    collections: { days: { saved: days, deleted: [] }, entries: { saved: [], deleted: [] }, coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] } },
+    source: { read_at: "2030-01-10T12:00:00-03:00", failing: false, vault: "vault" }, ...rest
   }
 }
 
@@ -85,4 +85,18 @@ test("doesn't undo what another tab saved in the meantime", async () => {
 
   expect(await names()).toEqual([ "From the other tab" ])
   expect((await db.state.get("copy"))?.cursor).toBe(4)
+})
+
+test("replaces a copy in an older shape, and keeps it until then", async () => {
+  await sync(db, server(changes({ reset: true, cursor: 5, coffees: [ coffee(1, "Old shape") ] })).get)
+  await db.state.update("copy", { schema: SCHEMA - 1 })
+
+  await expect(sync(db, server(new Error("offline")).get)).rejects.toThrow("offline")
+  expect(await names()).toEqual([ "Old shape" ])
+
+  const { asked, get } = server(changes({ reset: true, cursor: 5, coffees: [ coffee(2) ], days: [ { id: 1 } as Day ] }))
+  await sync(db, get)
+  expect(asked).toEqual([ "/api/v1/changes" ])
+  expect(await names()).toEqual([ "Coffee 2" ])
+  expect(await db.days.count()).toBe(1)
 })

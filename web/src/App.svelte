@@ -1,8 +1,9 @@
 <script lang="ts">
   import { fullName } from "./lib/coffee"
-  import { dateTime } from "./lib/dates"
+  import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
   import { router } from "./lib/router.svelte"
+  import DayLog from "./parts/DayLog.svelte"
   import Coffee from "./screens/Coffee.svelte"
   import Coffees from "./screens/Coffees.svelte"
   import Device from "./screens/Device.svelte"
@@ -14,16 +15,19 @@
     { path: "/aparelho", name: "Aparelho", icon: "M7 3h10v18H7zM11 18h2" }
   ]
 
+  const route = $derived(router.route)
+
   // The tab stays marked on the screens inside it.
   function current(path: string) {
     if (router.path === path) return "page"
+    if (path === "/" && route.screen === "day") return "true"
     return path !== "/" && router.path.startsWith(`${path}/`) ? "true" : undefined
   }
 
-  const route = $derived(router.route)
   const coffee = $derived(route.screen === "coffee" ? lifeboard.coffeesById.get(route.id) : undefined)
   const title = $derived.by(() => {
     if (coffee) return fullName(coffee)
+    if (route.screen === "day") return heading(route.date, lifeboard.today)
     return { coffees: "Cafés", device: "Aparelho", home: "", coffee: "", missing: "" }[route.screen]
   })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
@@ -54,6 +58,8 @@
     {/if}
   {:else if route.screen === "home"}
     <Home />
+  {:else if route.screen === "day"}
+    {#key route.date}<DayLog date={route.date} />{/key}
   {:else if route.screen === "coffees"}
     <Coffees />
   {:else if coffee}

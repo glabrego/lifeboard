@@ -16,4 +16,6 @@ for how these records work.
 | [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Accepted |
 | [0010](0010-offline-reading.md) | Read Lifeboard offline | Accepted |
 | [0011](0011-data-on-the-device.md) | Keep the data on the device, with Rails as an API | Accepted |
-| [0012](0012-svelte-front-end.md) | Build the front end with Svelte | Proposed |
+| [0012](0012-svelte-front-end.md) | Build the front end with Svelte | Accepted |
+| [0013](0013-daily-log-as-home.md) | Make the daily log the home screen | Accepted |
+| [0014](0014-log-entries-and-cards.md) | Store the log as entries and cards | Accepted |

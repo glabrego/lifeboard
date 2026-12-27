@@ -3,7 +3,7 @@
 import { after, before, test } from "node:test"
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { networkInterfaces, tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, webkit } from "playwright"
@@ -16,11 +16,21 @@ const env = {
   ...process.env, PORT, LIFEBOARD_CONFIG_DIR: dir, LIFEBOARD_DATA_DIR: join(dir, "data"),
   LIFEBOARD_VAULT_PATH: join(dir, "vault"), LIFEBOARD_HOSTS: "localhost"
 }
+// The home screen shows the log of the day in which the test runs.
+const now = new Date()
+const iso = [ now.getFullYear(), now.getMonth() + 1, now.getDate() ].map((part) => String(part).padStart(2, "0")).join("-")
+const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+const isoYesterday = [ yesterday.getFullYear(), yesterday.getMonth() + 1, yesterday.getDate() ].map((part) => String(part).padStart(2, "0")).join("-")
+const daily = (day) => join(dir, `vault/Journal/${day.slice(0, 4)}/${day.slice(5, 7)}/${day}.md`)
 let server
 
 before(() => {
   writeFileSync(join(dir, "root_key"), "ab".repeat(32), { mode: 0o600 })
   cpSync("test/fixtures/vault", join(dir, "vault"), { recursive: true })
+  const log = readFileSync("test/fixtures/vault/Journal/2030/01/2030-01-10.md", "utf8")
+  for (const day of [ iso, isoYesterday ]) mkdirSync(join(daily(day), ".."), { recursive: true })
+  writeFileSync(daily(iso), log)
+  writeFileSync(daily(isoYesterday), "## Log\n\n- 07:00 — Ontem foi assim #log/casa\n")
 })
 after(async () => { await stop(); rmSync(dir, { recursive: true, force: true }) })
 
@@ -76,9 +86,27 @@ for (const browserType of [ chromium, webkit ]) {
       const notice = page.locator(".notice", { hasText: "Sem conexão" })
 
       await page.goto(URL)
-      await page.getByText("A última foi").waitFor()
-      await page.waitForFunction(async () => (await navigator.serviceWorker.ready).active?.state === "activated")
+      await page.getByText("ficou doce").waitFor()
+      await eventually(() => page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state === "activated"))
       assert.equal(await notice.count(), 0)
+
+      // The log of today comes first, in the order of the note, then the charts.
+      assert.deepEqual(await page.locator(".log time").allInnerTexts(), [ "08:12", "09:30", "08:50", "18:00" ])
+      assert.ok(await page.evaluate(() => document.querySelector(".log").getBoundingClientRect().bottom <= document.querySelector(".days").getBoundingClientRect().top))
+      assert.equal(await page.locator(".log .card").count(), 3)
+      assert.equal(await page.locator("details.card[open]").count(), 0)
+      assert.match(await page.getByRole("link", { name: "Fulano" }).getAttribute("href"), /^obsidian:\/\/open\?vault=vault&file=Fulano%20de%20Tal$/)
+      assert.match(await page.getByRole("link", { name: "Café Imaginário" }).getAttribute("href"), /^\/cafes\/\d+$/)
+      await eventually(() => page.evaluate(async () => (await (await caches.open("lifeboard-images")).keys()).length === 3))
+
+      // Other days are one step away, and going back returns to today.
+      await page.getByRole("link", { name: /^Dia anterior/ }).click()
+      await page.getByText("Ontem foi assim").waitFor()
+      assert.equal(new globalThis.URL(page.url()).pathname, `/dias/${isoYesterday}`)
+      await page.waitForTimeout(400)
+      await page.goBack()
+      await page.getByText("ficou doce").waitFor()
+      await page.waitForTimeout(400)
 
       // Screens change without loading a page, and going back keeps the place.
       await page.evaluate(() => { window.samePage = true })
@@ -109,7 +137,7 @@ for (const browserType of [ chromium, webkit ]) {
       await context.route("**/api/**", () => {})
       const started = Date.now()
       await page.goto(URL)
-      await page.getByText("A última foi").waitFor()
+      await page.getByText("ficou doce").waitFor()
       const took = Date.now() - started
       assert.ok(took < 1500, `took ${took} ms`)
       await context.unroute("**/api/**")
@@ -117,6 +145,13 @@ for (const browserType of [ chromium, webkit ]) {
       // Without the server, every address opens, even in a new tab.
       await stop()
       const other = await context.newPage()
+      await other.emulateMedia({ colorScheme: "dark" })
+      await other.goto(URL)
+      const map = other.getByAltText("Mapa: Padaria de Papel, Vila Inventada")
+      await map.scrollIntoViewIfNeeded()
+      await eventually(() => map.evaluate((image) => image.complete && image.naturalWidth === 960))
+      const [ light, dark ] = await map.evaluate((image) => [ image.src, image.currentSrc ])
+      assert.notEqual(light, dark)
       for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/aparelho", "Este aparelho" ] ]) {
         await other.goto(URL + path)
         await other.getByRole("heading", { name: title, exact: true }).waitFor()
@@ -144,8 +179,9 @@ for (const browserType of [ chromium, webkit ]) {
       await page.waitForTimeout(500)
       assert.match(await page.locator("main").innerText(), /Você apagou os dados/)
       assert.equal(await page.evaluate(countBrews), 0)
+      assert.ok(!(await page.evaluate(() => caches.keys())).includes("lifeboard-images"))
       await page.getByRole("button", { name: "Baixar de novo" }).click()
-      await page.getByText("A última foi").waitFor()
+      await page.getByText("ficou doce").waitFor()
       assert.equal(await page.evaluate(countBrews), 5)
 
       // A removal interrupted halfway is finished the next time it opens.

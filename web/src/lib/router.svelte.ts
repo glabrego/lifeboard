@@ -3,16 +3,27 @@ import { flushSync } from "svelte"
 export type Route =
   | { screen: "home" | "coffees" | "device" | "missing" }
   | { screen: "coffee", id: number }
+  | { screen: "day", date: string }
 
 export function match(path: string): Route {
   if (path === "/") return { screen: "home" }
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/aparelho") return { screen: "device" }
+  const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
+  if (day) return { screen: "day", date: day[1]! }
   const coffee = path.match(/^\/cafes\/(\d+)$/)
   return coffee ? { screen: "coffee", id: Number(coffee[1]) } : { screen: "missing" }
 }
 
-const depth = (path: string) => path.split("/").filter(Boolean).length
+// Which way the screen moves: into something, or a later day, comes from the
+// right. Unrelated screens only fade.
+export function direction(from: string, to: string): "in" | "out" | "across" {
+  const [ a, b ] = [ from, to ].map((path) => path === "/" ? "today" : match(path).screen === "day" ? path : "")
+  if (a && b) return b > a ? "in" : "out" // "today" sorts after any date.
+  if (from !== "/" && to.startsWith(`${from}/`)) return "in"
+  if (to !== "/" && from.startsWith(`${to}/`)) return "out"
+  return "across"
+}
 
 class Router {
   path = $state(location.pathname)
@@ -63,9 +74,7 @@ class Router {
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
     if (!animated || still || !document.startViewTransition) return change()
 
-    const deeper = depth(path) - depth(this.path)
-    const inside = path.startsWith(`${this.path}/`) || this.path.startsWith(`${path}/`)
-    document.documentElement.dataset.move = inside && this.path !== "/" && path !== "/" ? (deeper > 0 ? "in" : "out") : "across"
+    document.documentElement.dataset.move = direction(this.path, path)
     // Rejects when the animation is skipped, for example because another one
     // started. The screen has changed anyway.
     document.startViewTransition(change).ready.catch(() => {})

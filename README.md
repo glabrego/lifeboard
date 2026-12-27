@@ -22,7 +22,7 @@ The reasons are in the [architecture decisions](docs/decisions/README.md).
 ## Development
 
 Requires Ruby 4.1 ([asdf](https://asdf-vm.com) installs it from
-[`.tool-versions`](.tool-versions)), Node 26 and SQLite.
+[`.tool-versions`](.tool-versions)), Node 26, SQLite and ImageMagick.
 
 ```sh
 bin/setup
