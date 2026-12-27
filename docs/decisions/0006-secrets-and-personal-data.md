@@ -1,6 +1,6 @@
 # 0006. Keep secrets and personal data out of the repository
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context

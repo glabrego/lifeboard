@@ -1,6 +1,6 @@
 # 0005. Start over on Rails 8.1 with SQLite
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-27
 
 ## Context
