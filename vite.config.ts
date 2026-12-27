@@ -28,6 +28,7 @@ function serviceWorker(): Plugin {
 
 export default defineConfig({
   root: "web",
+  cacheDir: join(import.meta.dirname, "node_modules/.vite"),
   plugins: [ svelte(), serviceWorker() ],
   // Fonts and images stay as files: the security policy doesn't allow inline fonts.
   build: { outDir: dist, emptyOutDir: true, assetsInlineLimit: 0, modulePreload: { polyfill: false } },

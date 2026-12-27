@@ -21,7 +21,8 @@ The reasons are in the [architecture decisions](docs/decisions/README.md).
 
 ## Development
 
-Requires Ruby 4.0, Node 26 and SQLite.
+Requires Ruby 4.1 ([asdf](https://asdf-vm.com) installs it from
+[`.tool-versions`](.tool-versions)), Node 26 and SQLite.
 
 ```sh
 bin/setup

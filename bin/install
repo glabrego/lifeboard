@@ -5,7 +5,8 @@
 #   bin/install /path/to/vault machine.tailnet.ts.net
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[ -d /opt/homebrew/opt/ruby/bin ] && export PATH="/opt/homebrew/opt/ruby/bin:$PATH"
+# Services start with a short PATH, without asdf and the Ruby it manages.
+[ -d "$HOME/.asdf/shims" ] && export PATH="$HOME/.asdf/shims:/opt/homebrew/bin:$PATH"
 
 config="${LIFEBOARD_CONFIG_DIR:-$HOME/.config/lifeboard}"
 umask 077
