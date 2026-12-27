@@ -3,8 +3,8 @@
 A dashboard of my life. It runs on my own machine, collects its own data, and
 opens instantly on any of my devices, even offline.
 
-The first block is coffee: brews are read from diaries kept in an Obsidian
-vault.
+It shows my daily log, tasks, workouts and coffee, read from the notes of an
+Obsidian vault.
 
 ## How it works
 
@@ -52,6 +52,9 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3400
 The database lives in `~/.local/share/lifeboard`. Both are outside this folder,
 and the application refuses to start if the database isn't. Keep a copy of the
 root key away from the database backups.
+
+Tasks of work can be left out on weekends and holidays. Add the name of their
+area to `~/.config/lifeboard/lifeboard.env`, as `LIFEBOARD_WORK_AREA=Name`.
 
 After updating the code, run `bin/install` again and restart `bin/serve`.
 

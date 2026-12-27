@@ -3,10 +3,12 @@ module Vault
   # of the note, with the cards written under it. The text keeps its Markdown.
   class DailyLog
     # Raise it when the result for the same note changes.
-    VERSION = 2
+    VERSION = 3
     PATTERN = "Journal/[0-9][0-9][0-9][0-9]/[0-9][0-9]/*.md"
     SECTION = /^## (?:📝 )?Log[ \t]*$\n?(.*?)(?=^## |\z)/m
     WEATHER = /\A---\n.*?^weather: *"?(.*?)"? *$.*?^---$/m
+    # Written in the queries of the note when it leaves out tasks of work.
+    DAY_OFF = /^```tasks\n(?:(?!```).*\n)*?# folga\b/
     CARD = /\A\s*>\s*\[!(#{LogCard::KINDS.join("|")})(?:\|[^\]]*)?\]([-+]?)\s*(.*)\z/
     EMBED = /!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/
     WEB_LINK = %r{\[([^\]]+)\]\((https?://(?:[^\s()]|\([^\s()]*\))+)\)}
@@ -25,6 +27,8 @@ module Vault
     def found? = !@section.nil?
 
     def weather = @text[WEATHER, 1].presence
+
+    def day_off? = @text.match?(DAY_OFF)
 
     def image_names = entries.flat_map { |entry| entry[:cards].flat_map { |card| card[:images].pluck(:name) } }.uniq
 

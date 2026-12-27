@@ -11,23 +11,13 @@ class Day < ApplicationRecord
   # identity when only its text, only its time or only its place changes, so
   # other records can refer to it.
   def replace_entries(contents)
-    remaining = log_entries.to_a
-    matches = {}.compare_by_identity
-    [ %i[ time text ], %i[ time ], %i[ text ] ].each do |keys|
-      contents.each do |content|
-        next if matches[content] || content.values_at(*keys).any?(&:blank?)
-
-        index = remaining.index { |entry| keys.all? { |key| entry[key] == content[key] } }
-        matches[content] = remaining.delete_at(index) if index
-      end
-    end
-
-    remaining.each(&:destroy!)
+    matches, removed = Pairing.match(log_entries, contents, %i[ time text ], %i[ time ], %i[ text ])
+    removed.each(&:destroy!)
     contents.each.with_index(1) do |content, position|
       (matches[content] || log_entries.new).replace(position:, **content)
     end
     log_entries.reset
   end
 
-  def to_device = { id:, date: date.iso8601, weather: }
+  def to_device = { id:, date: date.iso8601, weather:, day_off: }
 end

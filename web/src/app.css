@@ -108,6 +108,19 @@ small, .numbers, .setup, footer { font: .8125rem/1.5 var(--mono); color: var(--g
 .rows span { color: var(--graphite); font-size: .9375rem; text-align: right; }
 .rows small { grid-column: 1 / -1; }
 
+.tasks li { padding: .7rem 0; overflow-wrap: break-word; }
+.tasks li + li { border-top: 1px solid var(--hair); }
+.tasks li:first-child { padding-top: 0; }
+.tasks small { display: block; margin-top: .15rem; }
+.tasks small a { text-decoration: none; }
+.tasks.done > li > p { color: var(--graphite); }
+.tasks.done > li > p::before { content: "✓ "; }
+.tasks summary { padding: .45rem 0 0; font: .8125rem var(--mono); color: var(--graphite); cursor: pointer; }
+.tasks .log { padding-top: .4rem; font-size: .9375rem; }
+.open-tasks { display: flex; justify-content: space-between; padding: .8rem 0; border-top: 1px solid var(--hair); text-decoration: none; }
+.open-tasks::after { content: "›"; color: var(--graphite); }
+.open-tasks:active { opacity: .55; }
+
 .brews li { content-visibility: auto; contain-intrinsic-size: auto 6rem; }
 .brews li:not(.about) { display: grid; grid-template-columns: 3.4rem 1fr; gap: .75rem; padding: .85rem 0; }
 .brews time { font: .8125rem/1.75 var(--mono); color: var(--graphite); }

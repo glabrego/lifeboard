@@ -2,7 +2,7 @@ require "test_helper"
 
 class AppTest < ActionDispatch::IntegrationTest
   test "every address of the front end gets the same page, with its security headers" do
-    [ "/", "/cafes", "/cafes/1", "/treinos", "/treinos/1" ].each do |path|
+    [ "/", "/cafes", "/cafes/1", "/treinos", "/treinos/1", "/tarefas" ].each do |path|
       get path
       assert_response :success
       assert_equal "text/html; charset=utf-8", response.content_type

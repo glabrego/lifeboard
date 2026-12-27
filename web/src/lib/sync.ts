@@ -1,4 +1,5 @@
-import { SCHEMA, type Brew, type Coffee, type Database, type Day, type Entry } from "./db"
+import type { Table } from "dexie"
+import { SCHEMA, type Brew, type Coffee, type Database, type Day, type Entry, type Project, type Task } from "./db"
 
 interface Collection<T> { saved: T[], deleted: number[] }
 
@@ -10,6 +11,7 @@ export interface Changes {
   more: boolean
   collections: {
     days: Collection<Day>, entries: Collection<Entry>, coffees: Collection<Coffee>, brews: Collection<Brew>
+    projects: Collection<Project>, tasks: Collection<Task>
   }
   source: { read_at: string | null, failing: boolean, vault: string }
 }
@@ -43,23 +45,19 @@ export async function sync(db: Database, get: Fetch = fetchChanges): Promise<voi
 }
 
 async function save(db: Database, changes: Changes, startedAt: number | undefined) {
-  const { days, entries, coffees, brews } = changes.collections
+  // Each collection has a table with the same name.
+  const collections = Object.entries(changes.collections)
+    .map(([ name, collection ]) => ({ table: db.table(name) as Table<unknown, number>, ...collection }))
 
-  await db.transaction("rw", [ db.days, db.entries, db.coffees, db.brews, db.state ], async () => {
+  await db.transaction("rw", [ ...collections.map(({ table }) => table), db.state ], async () => {
     // Another tab got here first. The next round continues from its copy.
     if ((await db.state.get("copy"))?.cursor !== startedAt) return
 
-    if (changes.reset) {
-      await Promise.all([ db.days, db.entries, db.coffees, db.brews ].map((table) => table.clear()))
+    for (const { table, saved, deleted } of collections) {
+      if (changes.reset) await table.clear()
+      await table.bulkDelete(deleted)
+      await table.bulkPut(saved)
     }
-    await db.days.bulkDelete(days.deleted)
-    await db.entries.bulkDelete(entries.deleted)
-    await db.coffees.bulkDelete(coffees.deleted)
-    await db.brews.bulkDelete(brews.deleted)
-    await db.days.bulkPut(days.saved)
-    await db.entries.bulkPut(entries.saved)
-    await db.coffees.bulkPut(coffees.saved)
-    await db.brews.bulkPut(brews.saved)
     await db.state.put({
       key: "copy", schema: changes.schema, epoch: changes.epoch, cursor: changes.cursor,
       complete: !changes.more, readAt: changes.source.read_at, failing: changes.source.failing,

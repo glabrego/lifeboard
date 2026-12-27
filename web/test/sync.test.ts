@@ -10,7 +10,7 @@ function changes(part: Partial<Changes> & { days?: Day[], coffees?: Coffee[], br
   const { days = [], coffees = [], brews = [], gone = [], ...rest } = part
   return {
     schema: SCHEMA, epoch: "a", reset: false, cursor: 1, more: false,
-    collections: { days: { saved: days, deleted: [] }, entries: { saved: [], deleted: [] }, coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] } },
+    collections: { days: { saved: days, deleted: [] }, entries: { saved: [], deleted: [] }, coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] }, projects: { saved: [], deleted: [] }, tasks: { saved: [], deleted: [] } },
     source: { read_at: "2030-01-10T12:00:00-03:00", failing: false, vault: "vault" }, ...rest
   }
 }
