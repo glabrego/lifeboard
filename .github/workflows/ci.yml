@@ -67,7 +67,7 @@ jobs:
           RAILS_ENV: test
         run: bin/rails db:test:prepare test
 
-  offline:
+  front_end:
     runs-on: ubuntu-latest
 
     steps:
@@ -82,13 +82,22 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 26
           cache: npm
 
-      - name: Install browsers
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium webkit
+      - name: Install packages
+        run: npm ci
 
-      - name: Read everything without the server
+      - name: Check types
+        run: npm run check
+
+      - name: Run tests
         run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Use it in real browsers, with and without the server
+        run: |
+          npx playwright install --with-deps chromium webkit
+          npm run test:browser

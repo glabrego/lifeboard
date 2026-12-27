@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { fullName } from "./lib/coffee"
+  import { dateTime } from "./lib/dates"
+  import { lifeboard } from "./lib/lifeboard.svelte"
+  import { router } from "./lib/router.svelte"
+  import Coffee from "./screens/Coffee.svelte"
+  import Coffees from "./screens/Coffees.svelte"
+  import Device from "./screens/Device.svelte"
+  import Home from "./screens/Home.svelte"
+
+  const tabs = [
+    { path: "/", name: "Início", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4z" },
+    { path: "/cafes", name: "Cafés", icon: "M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3" },
+    { path: "/aparelho", name: "Aparelho", icon: "M7 3h10v18H7zM11 18h2" }
+  ]
+
+  // The tab stays marked on the screens inside it.
+  function current(path: string) {
+    if (router.path === path) return "page"
+    return path !== "/" && router.path.startsWith(`${path}/`) ? "true" : undefined
+  }
+
+  const route = $derived(router.route)
+  const coffee = $derived(route.screen === "coffee" ? lifeboard.coffeesById.get(route.id) : undefined)
+  const title = $derived.by(() => {
+    if (coffee) return fullName(coffee)
+    return { coffees: "Cafés", device: "Aparelho", home: "", coffee: "", missing: "" }[route.screen]
+  })
+  const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
+</script>
+
+<svelte:head><title>{title ? `${title} · Lifeboard` : "Lifeboard"}</title></svelte:head>
+
+<main>
+  {#if lifeboard.offline && lifeboard.copy}
+    <p class="notice" role="status">Sem conexão com o Lifeboard. {age}.</p>
+  {:else if lifeboard.copy?.failing}
+    <p class="notice" role="status">O Lifeboard não conseguiu ler o vault. {age}.</p>
+  {/if}
+
+  {#if route.screen === "device"}
+    <Device />
+  {:else if lifeboard.left}
+    <h1>Lifeboard</h1>
+    <p>Você apagou os dados deste aparelho.</p>
+    <p class="actions"><button onclick={() => lifeboard.comeBack()}>Baixar de novo</button></p>
+  {:else if !lifeboard.copy}
+    <h1>Lifeboard</h1>
+    {#if lifeboard.offline}
+      <p>Sem conexão com o Lifeboard, e este aparelho ainda não tem uma cópia. Confira a internet e o Tailscale.</p>
+      <p class="actions"><button onclick={() => lifeboard.refresh()}>Tentar de novo</button></p>
+    {:else}
+      <p role="status">Baixando seus dados…</p>
+    {/if}
+  {:else if route.screen === "home"}
+    <Home />
+  {:else if route.screen === "coffees"}
+    <Coffees />
+  {:else if coffee}
+    {#key coffee.id}<Coffee {coffee} />{/key}
+  {:else}
+    <h1>Não encontrei esta página</h1>
+    <p><a href="/">Ir para o início</a></p>
+  {/if}
+
+  {#if age}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
+</main>
+
+<nav aria-label="Principal">
+  {#each tabs as { path, name, icon } (path)}
+    <a href={path} aria-current={current(path)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
+    </a>
+  {/each}
+</nav>

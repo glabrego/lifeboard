@@ -1,10 +1,12 @@
 class Coffee < ApplicationRecord
+  include Synced
+
   belongs_to :note
-  has_many :brews, -> { order(:position) }, dependent: :delete_all, inverse_of: :coffee
+  has_many :brews, -> { order(:position) }, dependent: :destroy, inverse_of: :coffee
 
-  scope :recent_first, -> { includes(:brews, :note).sort_by { |coffee| coffee.last_brewed_on || Date.new(0) }.reverse }
+  scope :for_devices, -> { includes(:note) }
 
-  def full_name = [ name, package.presence ].compact.join(", ")
-  def first_brewed_on = brews.map(&:brewed_on).min
-  def last_brewed_on = brews.map(&:brewed_on).max
+  def to_device
+    { id:, name:, roaster:, package:, details: details.to_a, problems: note.problems, note_url: note.obsidian_url }
+  end
 end

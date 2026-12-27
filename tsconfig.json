@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": [ "ES2024", "DOM", "DOM.Iterable" ],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": [ "vite/client", "node" ],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": [ "web/**/*.ts", "web/**/*.svelte", "vite.config.ts" ]
+}

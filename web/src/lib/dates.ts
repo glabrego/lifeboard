@@ -1,0 +1,24 @@
+// Dates without a time are kept as YYYY-MM-DD, which also sorts correctly.
+export function isoDate(date: Date): string {
+  const pad = (number: number) => String(number).padStart(2, "0")
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+export function daysBefore(iso: string, days: number): string {
+  const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
+  return isoDate(new Date(year, month - 1, day - days))
+}
+
+export const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+
+export function heading(iso: string): string {
+  const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
+  const text = new Date(year, month - 1, day)
+    .toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export function dateTime(iso: string): string {
+  return new Date(iso)
+    .toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+}

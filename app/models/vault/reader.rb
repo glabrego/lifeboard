@@ -40,9 +40,13 @@ module Vault
       def replace(note, diary)
         coffee = note.coffee || note.build_coffee
         coffee.update!(diary.coffee)
-        coffee.brews.delete_all
-        diary.brews.each.with_index(1) { |brew, position| coffee.brews.create!(position:, **brew) }
-        coffee.touch
+        # Brews keep their identity by position, so devices only download the
+        # rows that changed.
+        existing = coffee.brews.index_by(&:position)
+        diary.brews.each.with_index(1) do |brew, position|
+          (existing.delete(position) || coffee.brews.new(position:)).update!(brew)
+        end
+        existing.each_value(&:destroy!)
       end
 
       def relative(file) = file.relative_path_from(@vault).to_s

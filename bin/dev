@@ -1,2 +1,6 @@
-#!/usr/bin/env ruby
-exec "./bin/rails", "server", *ARGV
+#!/bin/bash
+# Runs the API and the front end for development, at http://localhost:5173
+cd "$(dirname "$0")/.."
+trap 'kill 0' EXIT
+bin/rails server -b 127.0.0.1 -p 3000 &
+npm run dev

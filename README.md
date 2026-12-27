@@ -1,7 +1,7 @@
 # Lifeboard
 
-A dashboard of my life, built with Ruby on Rails. It runs on my own machine,
-collects its own data, and can be read from any of my devices, even offline.
+A dashboard of my life. It runs on my own machine, collects its own data, and
+opens instantly on any of my devices, even offline.
 
 The first block is coffee: brews are read from diaries kept in an Obsidian
 vault.
@@ -10,31 +10,33 @@ vault.
 
 - **Obsidian vault:** the source of truth. Lifeboard reads the notes every
   minute, imports what changed, and never writes to them.
-- **Rails and SQLite:** the server, its database and its background jobs run
-  in a single process.
+- **API:** Rails and SQLite. It imports the data and tells each device what
+  changed. The background jobs run in the same process.
+- **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
+  and builds every screen from it, so it never waits for the network.
 - **Tailscale:** the only way in. Lifeboard listens on the local interface and
   isn't published on the internet.
-- **Offline copy:** each device keeps every page, and shows how old the data is
-  when the server can't be reached.
 
 The reasons are in the [architecture decisions](docs/decisions/README.md).
 
 ## Development
 
-Requires Ruby 4.0 and SQLite.
+Requires Ruby 4.0, Node 26 and SQLite.
 
 ```sh
 bin/setup
 ```
 
-It installs the dependencies, enables the Git hooks and starts the server at
-http://localhost:3000. Development uses a [made-up vault](test/fixtures/vault).
+It installs the dependencies, enables the Git hooks and starts the API and the
+front end at http://localhost:5173. Development uses a [made-up vault](test/fixtures/vault).
 Load it with `bin/rails vault:read`.
 
 ```sh
-bin/rails test    # Ruby tests
-npm install && npx playwright install chromium webkit
-npm test          # offline reading, in real browsers
+bin/rails test          # API
+npm run check           # types
+npm test                # front end
+npx playwright install chromium webkit
+npm run build && npm run test:browser
 ```
 
 ## Running it with real data
@@ -52,11 +54,12 @@ root key away from the database backups.
 
 After updating the code, run `bin/install` again and restart `bin/serve`.
 
-## Adding a screen
+## Adding data
 
-Every screen must work offline: add its pages to
-[`OfflineCopy`](app/models/offline_copy.rb), and make filters run in the
-browser. The tests fail when a new screen is left out.
+1. Include `Synced` in the model and define `to_device`.
+2. Add it to [`ChangeFeed`](app/models/change_feed.rb), and to the database and
+   the sync in [`web/src/lib`](web/src/lib).
+3. Raise `SCHEMA` on both sides, so devices start their copy over.
 
 ## Fonts
 

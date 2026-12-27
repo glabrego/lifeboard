@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_150000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -35,6 +35,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
     t.index ["coffee_id"], name: "index_brews_on_coffee_id"
   end
 
+  create_table "changes", force: :cascade do |t|
+    t.string "record_type", null: false
+    t.integer "record_id", null: false
+    t.boolean "deleted", default: false, null: false
+    t.index ["record_type", "record_id"], name: "index_changes_on_record_type_and_record_id", unique: true
+  end
+
   create_table "coffees", force: :cascade do |t|
     t.integer "note_id", null: false
     t.string "name", null: false
@@ -53,6 +60,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["path"], name: "index_notes_on_path", unique: true
+  end
+
+  create_table "settings", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "value", null: false
+    t.index ["name"], name: "index_settings_on_name", unique: true
   end
 
   create_table "sources", force: :cascade do |t|

@@ -24,6 +24,6 @@ fi
 
 git config core.hooksPath .githooks
 bundle check > /dev/null || bundle install
-set -a; . "$config/lifeboard.env"; set +a
-RAILS_ENV=production bin/rails assets:clobber assets:precompile
+npm ci --no-audit --no-fund
+npm run build
 echo "Ready. Start it with bin/serve"

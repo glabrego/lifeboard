@@ -15,4 +15,5 @@ for how these records work.
 | [0008](0008-agent-assisted-ingestion.md) | Ingest free text through an API, with an agent as interpreter | Accepted |
 | [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Accepted |
 | [0010](0010-offline-reading.md) | Read Lifeboard offline | Accepted |
-| [0011](0011-offline-copy-of-pages.md) | Keep rendered pages as the offline copy | Proposed |
+| [0011](0011-data-on-the-device.md) | Keep the data on the device, with Rails as an API | Accepted |
+| [0012](0012-svelte-front-end.md) | Build the front end with Svelte | Proposed |

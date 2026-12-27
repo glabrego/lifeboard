@@ -1,6 +1,6 @@
 # 0002. Build Lifeboard as a Rails web app
 
-- Status: Accepted
+- Status: Accepted, amended by [0011](0011-data-on-the-device.md)
 - Date: 2026-12-27
 
 ## Context
