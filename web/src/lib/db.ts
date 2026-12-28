@@ -155,12 +155,20 @@ export interface Message {
   text: string
   state: "waiting" | "delivered" | "writing" | "done"
   sent_at: string
-  question: Question | null
+  questions: Question[]
   attachments: Attachment[]
 }
 
-// Buttons under a message. It closes when answered or not needed anymore.
-export interface Question { id: number, open: boolean, options: { id: number, label: string, style: string | null, chosen: boolean }[] }
+// Buttons under a message. Each one closes by itself, when answered or not needed
+// anymore. A suggestion also has its own text, and what came of it.
+export interface Question {
+  id: number
+  open: boolean
+  text: string | null
+  outcome: "running" | "done" | "failed" | null
+  result: string | null
+  options: { id: number, label: string, style: string | null, chosen: boolean }[]
+}
 
 // What the assistant does when a message starts with "/" and one of these names. The
 // hint is what can come after it, such as "[name]". See commands.ts.
@@ -186,7 +194,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 8
+export const SCHEMA = 9
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -214,6 +222,10 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(6).stores({ commands: "id" })
   // What is already here is shown until the new copy arrives, or without a connection.
   db.version(7).stores({}).upgrade((change) => change.table("messages").toCollection().modify({ attachments: [] }))
+  db.version(8).stores({}).upgrade((change) => change.table("messages").toCollection().modify((message) => {
+    message.questions = message.question ? [ { text: null, outcome: null, result: null, ...message.question } ] : []
+    delete message.question
+  }))
   return db
 }
 

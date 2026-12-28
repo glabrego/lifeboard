@@ -69,10 +69,12 @@
 
   const toEnd = () => { list.scrollTop = list.scrollHeight }
 
+  // How much there is at the end to follow. What came of a suggestion doesn't count.
+  const amount = $derived(all.reduce((sum, { text, attachments, questions }) => sum + 1 + text.length + attachments.length + questions.length, channel.working ? 1 : 0))
+
   // Follows the conversation, unless he is reading something above.
   $effect(() => {
-    void all
-    void channel.working
+    void amount
     if (untrack(() => atEnd) && !target) tick().then(toEnd)
   })
 

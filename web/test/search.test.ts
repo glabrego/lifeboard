@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { Attachment, Calendar, Card, Channel, Entry, Message } from "../src/lib/db"
+import type { Attachment, Calendar, Card, Channel, Entry, Message, Question } from "../src/lib/db"
 import { withEdits } from "../src/lib/events"
 import type { LogDay } from "../src/lib/log"
 import { countByType, eventItems, excerpt, find, fold, index, logItems, messageItems, taskItems, words, type Item } from "../src/lib/search"
@@ -45,7 +45,7 @@ test("searches the text as it is shown, without Markdown", () => {
 })
 
 test("doesn't find what is covered, nor shows it", () => {
-  const message = (id: number, text: string, state: Message["state"] = "done") => ({ id, channel_id: 1, author: "assistant", text, state, sent_at: `${TODAY}T12:00:00.000Z`, attachments: [] as Attachment[] }) as Message
+  const message = (id: number, text: string, state: Message["state"] = "done") => ({ id, channel_id: 1, author: "assistant", text, state, sent_at: `${TODAY}T12:00:00.000Z`, questions: [] as Question[], attachments: [] as Attachment[] }) as Message
   const items = [
     ...messageItems([ message(1, "Quem é? ||Sirius||"), message(2, "Quem é? ||Sirius", "writing") ], [ { id: 1, name: "Notas" } as Channel ], TODAY),
     ...taskItems([ task(3, "Quem é? ||Sirius|| #casa") ], TODAY, "vault"), ...logItems([ day(TODAY, entry(4, "Quem é? ||Sirius||")) ], TODAY)
@@ -179,11 +179,20 @@ test("cuts a long text without spaces between whole characters", () => {
 test("finds the files of a message by their names, and shows what it has", () => {
   const file = (kind: string, name: string) => ({ kind, name }) as Attachment
   const message = (id: number, text: string, ...attachments: Attachment[]) =>
-    ({ id, channel_id: 1, author: "owner", text, sent_at: `${TODAY}T12:00:00Z`, attachments }) as Message
+    ({ id, channel_id: 1, author: "owner", text, sent_at: `${TODAY}T12:00:00Z`, questions: [] as Question[], attachments }) as Message
   const items = messageItems([
     message(1, "", file("photo", "IMG_1.jpeg")), message(2, "Para ler", file("file", "roteiro.pdf")), message(3, "", file("file", "lista.txt"))
   ], [], TODAY)
   expect(search(items, "foto")).toEqual([ 1 ])
   expect(search(items, "roteiro")).toEqual([ 2 ])
   expect(items.map(({ texts }) => texts)).toEqual([ [ "lista.txt" ], [ "Para ler", "roteiro.pdf" ], [ "Foto", "IMG_1.jpeg" ] ])
+})
+
+test("finds every suggestion of a message, and not what is covered in them", () => {
+  const questions = [ { text: "**Pagar a água.** Cria a tarefa." }, { text: "Entrar na conta. Senha: ||segredo||" }, { text: null } ] as Question[]
+  const message = (id: number, text: string) => ({ id, channel_id: 1, author: "assistant", text, state: "done", sent_at: `${TODAY}T12:00:00Z`, questions, attachments: [] as Attachment[] }) as Message
+  const items = messageItems([ message(1, "E-mails"), message(2, "") ], [], TODAY)
+  const texts = [ "Pagar a água. Cria a tarefa.", "Entrar na conta. Senha: ▒▒▒" ]
+  expect(items.map(({ texts }) => texts)).toEqual([ texts, [ "E-mails", ...texts ] ])
+  expect([ "agua", "entrar conta", "e-mails", "segredo" ].map((query) => search(items, query))).toEqual([ [ 2, 1 ], [ 2, 1 ], [ 1 ], [] ])
 })

@@ -38,7 +38,7 @@ class ConversationsTest < ActionDispatch::IntegrationTest
 
   test "a button is answered once, and only with one of its options" do
     write "Posso publicar?", question: { key: "clarify:1", options: [ { label: "Publicar", value: "yes", style: "primary" }, { label: "Não", value: "no" } ] }
-    question = shown.sole["question"]
+    question = shown.sole["questions"].sole
     assert_equal [ true, [ "Publicar", "Não" ] ], [ question["open"], question["options"].pluck("label") ]
     assert_not_includes question["options"].first.keys, "value"
 
@@ -52,14 +52,14 @@ class ConversationsTest < ActionDispatch::IntegrationTest
     assert_equal [ { "key" => "clarify:1", "channel" => "notas", "value" => "yes" } ], inbox["answers"]
     confirm answers: [ "clarify:1" ]
     assert_empty inbox["answers"]
-    assert_equal [ true, false ], shown.sole["question"]["options"].pluck("chosen")
+    assert_equal [ true, false ], shown.sole["questions"].sole["options"].pluck("chosen")
   end
 
   test "a question the assistant gave up on can't be answered" do
     write "Posso?", question: { key: "approval:a.b", options: [ { label: "Sim", value: "once" } ] }
     delete "/api/v1/assistant/questions/approval:a.b", headers: @token
     assert_response :no_content
-    question = shown.sole["question"]
+    question = shown.sole["questions"].sole
     assert_not question["open"]
     answer question, question["options"].sole["id"]
     assert_response :conflict

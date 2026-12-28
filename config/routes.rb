@@ -29,7 +29,7 @@ Rails.application.routes.draw do
         resources :attachments, only: :show
         resources :channels, only: :update, param: :key
         resource :commands, only: :update
-        resources :questions, only: :destroy, param: :key, constraints: { key: /[^\/]+/ }
+        resources :questions, only: %i[ update destroy ], param: :key, constraints: { key: /[^\/]+/ }
       end
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false
     end

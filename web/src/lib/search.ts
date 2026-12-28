@@ -4,6 +4,7 @@ import type { Card, Channel, Message } from "./db"
 import type { Appointment } from "./events"
 import { dayPath, tagName, type LogDay } from "./log"
 import { noteUrl, parseBlocks, parseInline, plain, type Inline } from "./markdown"
+import { inWords, suggestionsOf } from "./suggestions"
 import { withoutTags, type ProjectTask } from "./tasks"
 
 // What can be searched, with the name of its filter. To add a type, name it
@@ -82,7 +83,7 @@ export function messageItems(messages: Message[], channels: Channel[], today: st
       type: "messages", id, ahead: false, date,
       about: `${author === "owner" ? "Você" : "Dobby"}, ${dayAndYear(date, today)}, ${clock(sent_at)}`,
       name: names.get(channel_id) ?? "",
-      texts: [ ...new Set([ said(message), ...attachments.map(({ name }) => name) ]) ].filter(Boolean),
+      texts: [ ...new Set([ said(message), ...suggestionsOf(message).map(inWords), ...attachments.map(({ name }) => name) ]) ].filter(Boolean),
       href: `${conversationPath(channel_id)}#message-${id}`
     }
   })

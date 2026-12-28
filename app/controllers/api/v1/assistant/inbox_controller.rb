@@ -9,9 +9,9 @@ class Api::V1::Assistant::InboxController < Api::V1::Assistant::BaseController
     render json: { messages: [], answers: [], stops: [], **news }
   end
 
-  # When the assistant starts.
+  # When the assistant starts, or finds Lifeboard again.
   def create
-    @access.start_over
+    @access.start_over(running: params.permit(running: []).fetch(:running, []))
     render json: { channels: Channel.order(:position).map { |channel| { key: channel.key, name: channel.name } } }
   end
 
