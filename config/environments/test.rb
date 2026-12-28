@@ -13,6 +13,7 @@ Rails.application.configure do
   config.active_record.encryption.primary_key = "made-up primary key"
   config.active_record.encryption.deterministic_key = "made-up deterministic key"
   config.active_record.encryption.key_derivation_salt = "made-up salt"
+  config.x.backup_key = "12" * 32
 
   # Settings specified here will take precedence over those in config/application.rb.
 

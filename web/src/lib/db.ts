@@ -141,6 +141,8 @@ export interface Copy {
   failing: boolean
   vault: string
   google: { read_at: string | null, failing: boolean }
+  // Null when no folder was chosen for it, and missing in older copies.
+  backup?: { read_at: string | null, failing: boolean } | null
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.

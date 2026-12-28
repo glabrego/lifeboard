@@ -9,6 +9,7 @@ require "rails/test_unit/railtie"
 
 require_relative "../lib/lifeboard/paths"
 require_relative "../lib/lifeboard/root_key"
+require_relative "../lib/lifeboard/sealed"
 
 Bundler.require(*Rails.groups)
 
@@ -38,6 +39,9 @@ module Lifeboard
 
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
+
+    # Where the daily copy of the database goes. Without it, there is none.
+    config.x.backup_path = ENV["LIFEBOARD_BACKUP_DIR"].presence
 
     # Where notes are prepared before they replace the ones in the vault.
     config.x.drafts_path = root.join("tmp/drafts")

@@ -18,6 +18,7 @@ export interface Changes {
   }
   source: { read_at: string | null, failing: boolean, vault: string }
   google: { read_at: string | null, failing: boolean }
+  backup?: { read_at: string | null, failing: boolean } | null
 }
 
 // The server sends data this version of the front end doesn't understand.
@@ -65,7 +66,7 @@ async function save(db: Database, changes: Changes, startedAt: number | undefine
     await db.state.put({
       key: "copy", schema: changes.schema, epoch: changes.epoch, cursor: changes.cursor,
       complete: !changes.more, readAt: changes.source.read_at, failing: changes.source.failing,
-      vault: changes.source.vault, google: changes.google
+      vault: changes.source.vault, google: changes.google, backup: changes.backup
     })
   })
 }

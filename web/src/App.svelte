@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fullName } from "./lib/coffee"
+  import { backupIsLate } from "./lib/backup"
   import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
   import { router } from "./lib/router.svelte"
@@ -55,6 +56,8 @@
     <p class="notice" role="status">Sem conexão com o Lifeboard. {age}.</p>
   {:else if lifeboard.copy?.failing}
     <p class="notice" role="status">O Lifeboard não conseguiu ler o vault. {age}.</p>
+  {:else if lifeboard.copy && backupIsLate(lifeboard.copy)}
+    <p class="notice" role="status">O backup do Lifeboard não está funcionando. Veja em <a href="/aparelho">Aparelho</a>.</p>
   {/if}
 
   {#if route.screen === "device"}

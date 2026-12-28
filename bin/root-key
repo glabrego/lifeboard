@@ -1,0 +1,61 @@
+#!/bin/bash
+# Keeps a copy of the root key in a password manager, without ever showing it.
+#
+#   bin/root-key copy    puts the key in the clipboard for 90 seconds (Mac only)
+#   bin/root-key check   compares a pasted copy with the key in use
+#   bin/root-key save    saves a pasted copy on a machine without a key
+set -euo pipefail
+file="${LIFEBOARD_CONFIG_DIR:-$HOME/.config/lifeboard}/root_key"
+
+need_key() { [ -f "$file" ] || { echo "No root key at $file." >&2; exit 1; }; }
+paste_key() {
+  printf 'Paste the key and press Enter (it stays hidden): ' >&2
+  IFS= read -rs pasted || true
+  echo >&2
+  pasted="$(printf '%s' "$pasted" | tr -d '[:space:]')"
+}
+
+# Marked as concealed, so clipboard managers don't keep it in their history.
+clipboard() {
+  osascript -l JavaScript - "$@" <<'JS'
+ObjC.import("AppKit")
+function run([ action, value ]) {
+  const board = $.NSPasteboard.generalPasteboard
+  if (action === "copy") {
+    const key = $.NSString.stringWithContentsOfFileEncodingError(value, $.NSUTF8StringEncoding, null)
+      .stringByTrimmingCharactersInSet($.NSCharacterSet.whitespaceAndNewlineCharacterSet)
+    board.clearContents
+    board.setStringForType(key, "public.utf8-plain-text")
+    board.setStringForType("", "org.nspasteboard.ConcealedType")
+  } else if (Number(value) === Number(board.changeCount)) {
+    // Something copied after the key isn't touched.
+    board.clearContents
+  }
+  return String(board.changeCount)
+}
+JS
+}
+
+case "${1:-}" in
+  copy)
+    need_key
+    change="$(clipboard copy "$file")"
+    trap 'clipboard clear "$change" > /dev/null; echo "Clipboard cleared."' EXIT
+    trap 'exit 0' INT TERM
+    echo "Root key copied. Paste it into your password manager in the next 90 seconds."
+    echo "Then run: $0 check"
+    sleep 90 & wait $! ;;
+  check)
+    need_key
+    paste_key
+    if [ "$pasted" = "$(tr -d '[:space:]' < "$file")" ]; then echo "It is the same key."; else echo "It is NOT the key in use." >&2; exit 1; fi ;;
+  save)
+    [ ! -e "$file" ] || { echo "There is already a root key at $file. Nothing changed." >&2; exit 1; }
+    paste_key
+    [[ "$pasted" =~ ^[0-9a-fA-F]{64}$ ]] || { echo "A root key has 64 hexadecimal characters. Nothing saved." >&2; exit 1; }
+    umask 077
+    mkdir -p "$(dirname "$file")"
+    printf '%s\n' "$pasted" > "$file"
+    echo "Root key saved at $file." ;;
+  *) echo "Usage: $0 copy|check|save" >&2; exit 1 ;;
+esac
