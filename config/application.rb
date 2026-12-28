@@ -37,6 +37,11 @@ module Lifeboard
     config.x.google.revoke_url = "#{google || "https://oauth2.googleapis.com"}/revoke"
     config.x.google.calendar_url = "#{google || "https://www.googleapis.com"}/calendar/v3"
 
+    # So does the weather.
+    weather = ENV["LIFEBOARD_WEATHER_URL"].presence
+    config.x.weather.places_url = "#{weather || "https://geocoding-api.open-meteo.com"}/v1/search"
+    config.x.weather.forecast_url = "#{weather || "https://api.open-meteo.com"}/v1/forecast"
+
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 

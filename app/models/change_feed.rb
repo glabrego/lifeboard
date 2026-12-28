@@ -28,6 +28,7 @@ class ChangeFeed
           vault: Rails.configuration.x.vault_path.basename.to_s
         },
         google: Source.google.then { |google| { read_at: google.read_at&.iso8601, failing: google.failing? } },
+        forecast: Forecast.to_device,
         backup: (Source.backup.then { |backup| { read_at: backup.read_at&.iso8601, failing: backup.failing? } } if Backup.folder)
       }
     end

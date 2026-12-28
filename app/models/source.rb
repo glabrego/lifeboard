@@ -2,6 +2,7 @@
 class Source < ApplicationRecord
   def self.vault = find_or_create_by!(name: "vault")
   def self.google = find_or_create_by!(name: "google")
+  def self.weather = find_or_create_by!(name: "weather")
   def self.backup = find_or_create_by!(name: "backup")
 
   def record_success = update!(read_at: Time.current, failed_at: nil, error: nil)

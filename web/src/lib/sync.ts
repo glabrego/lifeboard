@@ -2,6 +2,7 @@ import type { Table } from "dexie"
 import {
   SCHEMA, type Brew, type Calendar, type CalendarEvent, type Coffee, type Database, type Day, type Entry, type EventEdit, type Project, type Task
 } from "./db"
+import type { Forecast } from "./weather"
 
 interface Collection<T> { saved: T[], deleted: number[] }
 
@@ -18,6 +19,7 @@ export interface Changes {
   }
   source: { read_at: string | null, failing: boolean, vault: string }
   google: { read_at: string | null, failing: boolean }
+  forecast?: Forecast | null
   backup?: { read_at: string | null, failing: boolean } | null
 }
 
@@ -66,7 +68,7 @@ async function save(db: Database, changes: Changes, startedAt: number | undefine
     await db.state.put({
       key: "copy", schema: changes.schema, epoch: changes.epoch, cursor: changes.cursor,
       complete: !changes.more, readAt: changes.source.read_at, failing: changes.source.failing,
-      vault: changes.source.vault, google: changes.google, backup: changes.backup
+      vault: changes.source.vault, google: changes.google, forecast: changes.forecast, backup: changes.backup
     })
   })
 }

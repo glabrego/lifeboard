@@ -19,7 +19,9 @@ export const dir = mkdtempSync(join(tmpdir(), "lifeboard-"))
 // Tests can add settings here before the server starts.
 export const env = {
   ...process.env, PORT: String(PORT), LIFEBOARD_CONFIG_DIR: dir, LIFEBOARD_DATA_DIR: join(dir, "data"),
-  LIFEBOARD_VAULT_PATH: join(dir, "vault"), LIFEBOARD_HOSTS: "localhost", LIFEBOARD_OWNER: OWNER["Tailscale-User-Login"]
+  LIFEBOARD_VAULT_PATH: join(dir, "vault"), LIFEBOARD_HOSTS: "localhost", LIFEBOARD_OWNER: OWNER["Tailscale-User-Login"],
+  // Nobody answers there, so tests never ask the real one.
+  LIFEBOARD_WEATHER_URL: "http://127.0.0.1:9"
 }
 
 const day = (offset) => {

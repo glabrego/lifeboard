@@ -8,6 +8,8 @@ Rails.application.configure do
   config.x.images_path = Rails.root.join("tmp/test/images")
   config.x.work_area = "Trabalho"
   config.x.owner = "dona@example.com"
+  # Nobody answers there, so tests never ask the real one.
+  config.x.weather.places_url = config.x.weather.forecast_url = "http://127.0.0.1:9"
 
   # Made-up keys: only production has something to protect.
   config.active_record.encryption.primary_key = "made-up primary key"

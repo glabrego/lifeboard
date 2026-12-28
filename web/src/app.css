@@ -237,6 +237,20 @@ button:disabled { opacity: .45; cursor: default; }
 .google li small { grid-column: 2; }
 .address { margin-top: .5rem; font: .875rem/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 
+/* Takes the place of the weather line, so the log doesn't move down. */
+h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
+.weather summary { display: flex; justify-content: space-between; gap: .75rem; min-height: 2.75rem; padding: .65rem 0; list-style: none; cursor: pointer; }
+.weather summary::-webkit-details-marker { display: none; }
+.weather summary::after { content: ""; flex: none; width: .5rem; height: .5rem; margin: .35rem .2rem 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+.weather[open] summary::after { margin-top: .6rem; rotate: 225deg; }
+.weather summary:active { opacity: .55; }
+.rain { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; height: 4rem; margin-top: .3rem; }
+.rain li { position: relative; display: flex; align-items: flex-end; margin-bottom: 1.4rem; border-bottom: 1px solid var(--hair); }
+.rain i { flex: 1; background: var(--soft); }
+.rain .heavy i { background: var(--ink); }
+.rain b { position: absolute; top: calc(100% + .3rem); left: 0; font: .75rem var(--mono); }
+.weather .about { margin: .25rem 0 1.25rem; font-size: .8125rem; }
+
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
