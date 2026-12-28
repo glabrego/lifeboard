@@ -10,7 +10,7 @@ class Question < ApplicationRecord
   # Only the first answer counts, even with two devices open.
   def answer(option)
     with_lock do
-      raise Closed if answered_at || closed_at
+      raise Closed unless open?
 
       option.update!(chosen: true)
       update!(answered_at: Time.current)
@@ -20,11 +20,13 @@ class Question < ApplicationRecord
 
   # The assistant isn't waiting for an answer anymore.
   def close
-    return if answered_at || closed_at
+    return unless open?
 
     update!(closed_at: Time.current)
     Change.record(message)
   end
 
-  def to_device = { id:, open: answered_at.nil? && closed_at.nil?, options: options.map(&:to_device) }
+  def open? = answered_at.nil? && closed_at.nil?
+
+  def to_device = { id:, open: open?, options: options.map(&:to_device) }
 end

@@ -12,7 +12,9 @@ Rails.application.routes.draw do
       end
       resources :calendars, only: :update
       resources :events, only: %i[ show update ]
-      resources :channels, only: [] do
+      resource :notifications, only: :show
+      resource :push_subscription, only: %i[ update destroy ]
+      resources :channels, only: :update do
         resources :messages, only: :create
         put :reading, on: :member
         post :stop, on: :member
