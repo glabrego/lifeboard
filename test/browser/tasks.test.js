@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, webkit } from "playwright"
-import { dir, eventually, iso, isoTomorrow, isoYesterday, OWNER, serve, stop, URL, writeDaily } from "./support.js"
+import { dir, errorsIn, eventually, iso, isoTomorrow, isoYesterday, OWNER, serve, stop, URL, writeDaily } from "./support.js"
 
 const file = join(dir, "vault/References/Horta.md")
 const read = () => readFileSync(file, "utf8")
@@ -25,8 +25,7 @@ for (const browserType of [ chromium, webkit ]) {
       // Requests that go through a service worker can't be delayed below.
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, extraHTTPHeaders: OWNER, serviceWorkers: "block" })
       const page = await context.newPage()
-      const errors = []
-      page.on("pageerror", (error) => errors.push(error.message))
+      const errors = errorsIn(page)
       const list = (name) => page.locator("section", { has: page.getByRole("heading", { name }) })
       const button = (name) => page.getByRole("button", { name })
       const leaves = (name, text) => list(name).getByText(text).waitFor({ state: "detached" })
