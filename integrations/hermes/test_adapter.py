@@ -5,6 +5,7 @@ and a made-up owner, "dona@example.com". Never run it against the one in use.
 """
 
 import asyncio
+import io
 import json
 import logging
 import os
@@ -12,8 +13,10 @@ import shutil
 import sys
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
+from PIL import ExifTags, Image
 
 URL = os.environ["LIFEBOARD_TEST_URL"]
 CURSOR = " \u2589"
@@ -57,6 +60,8 @@ from approval import clarify_gateway
 from gateway.config import Platform, load_gateway_config
 from gateway.platform_adapter import ClarifyCard, Media, Outbound
 from gateway.platform_registry import platform_registry
+from gateway.platforms import base
+from gateway.session_ingress_media import capture_native_media
 from hermes_cli.commands import COMMAND_REGISTRY, is_gateway_known_command
 from hermes_cli.plugins import discover_plugins
 
@@ -70,6 +75,195 @@ async def until(check, seconds=10):
             return found
         await asyncio.sleep(0.05)
     raise AssertionError("Timed out")
+
+
+def camera_photo():
+    """18 megapixels, as a camera makes them, from a place that doesn't exist."""
+    exif = Image.Exif()
+    exif[ExifTags.Base.Orientation] = 6
+    exif.get_ifd(ExifTags.IFD.GPSInfo).update({1: "S", 2: (12.0, 34.0, 56.0), 3: "W", 4: (65.0, 43.0, 21.0)})
+    Image.effect_noise((5184, 3456), 40).convert("RGB").save(file := io.BytesIO(), "JPEG", quality=92, exif=exif)
+    return file.getvalue()
+
+
+def location_in(content):
+    return Image.open(io.BytesIO(content)).getexif().get_ifd(ExifTags.IFD.GPSInfo).get(2)
+
+
+async def check_files(transport, plugin, adapter, owner, channel, last, received):
+    """Files go both ways without being changed, and one that fails doesn't take the rest with it."""
+    received.clear()
+    original = camera_photo()
+    assert len(original) > 5_000_000 and location_in(original) == (12.0, 34.0, 56.0)
+
+    async def arrived(count):
+        async def enough():
+            return len(received) >= count
+        await until(enough)
+        return received[count - 1]
+
+    async def say(text, *files):
+        keys = [str(uuid.uuid4()) for _ in files]
+        for key, (name, content) in zip(keys, files):
+            answer = await owner.put(f"/api/v1/attachments/{key}", content=content, headers={"X-File-Name": quote(name)})
+            assert answer.status_code == 201, answer.text
+        answer = await owner.post(f"/api/v1/channels/{channel}/messages", json={"text": text, "key": str(uuid.uuid4()), "attachments": keys})
+        assert answer.status_code == 201, answer.text
+
+    async def original_of(file):
+        return (await owner.get(f"/api/v1/attachments/{file['id']}/original")).content
+
+    # From the device to the path that Hermes gets, and to the one that it gives to the model.
+    await say("", ("IMG_1301.jpeg", original))
+    message = await arrived(1)
+    assert (message.kind, message.text, message.media[0].mime_type) == ("photo", "", "image/jpeg"), message
+    path = Path(message.media[0].path)
+    assert path.is_relative_to(HOME) and path.suffix == ".jpeg" and path.read_bytes() == original
+    assert location_in(path.read_bytes()) == (12.0, 34.0, 56.0)
+    assert Path(capture_native_media([str(path)])[0]["path"]).read_bytes() == original
+
+    # What each one is called, and the name of what isn't a photo.
+    video, sound, heic = b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom", b"ID3\x04\0\0\0\0\0\0made up", b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"
+    report, drawing = b"%PDF-1.4 made up", b"<svg xmlns='http://www.w3.org/2000/svg'/>"
+    count = 1
+    for files, kind, suffixes in (
+        ([("a.mov", video)], "video", [".mov"]), ([("a.mp3", sound)], "audio", [".mp3"]), ([("a.heic", heic)], "photo", [".heic"]),
+        ([("Relatório.pdf", report)], "document", ["_Relatório.pdf"]), ([("a.svg", drawing)], "document", ["_a.svg"]),
+        ([("a.jpg", original), ("b.pdf", report)], "document", [".jpg", "_b.pdf"])):
+        await say("Olha", *files)
+        count += 1
+        message = await arrived(count)
+        assert (message.kind, message.text) == (kind, "Olha"), message
+        for file, (_, content), suffix in zip(message.media, files, suffixes, strict=True):
+            assert file.path.endswith(suffix) and Path(file.path).read_bytes() == content, file
+    await say("/anota", ("b.pdf", report))
+    count += 1
+    message = await arrived(count)
+    assert (message.kind, message.text, len(message.media)) == ("command", "/anota", 1), message
+
+    # One that can't be opened, because it is gone or too much for Hermes, becomes a note.
+    stream, limit = transport.client.stream, base.get_inbound_media_max_bytes
+    broken = []
+
+    def lose_first(method, path, **options):
+        broken.append(path)
+        return stream(method, "/api/v1/assistant/attachments/0" if path == broken[0] else path, **options)
+
+    transport.client.stream = lose_first
+    await say("Olha", ("sumiu.pdf", report), ("b.pdf", report))
+    count += 1
+    message = await arrived(count)
+    transport.client.stream = stream
+    assert message.text == "Olha\n\n(O arquivo sumiu.pdf não pôde ser aberto.)" and len(message.media) == 1, message
+    base.get_inbound_media_max_bytes = lambda: len(report) + 5
+    await say("", ("a.pdf", report), ("b.pdf", report))
+    count += 1
+    message = await arrived(count)
+    base.get_inbound_media_max_bytes = limit
+    assert message.text == "(O arquivo b.pdf não pôde ser aberto.)" and len(message.media) == 1, message
+    await say("Só texto")
+    count += 1
+    assert ((await arrived(count)).text, received[-1].kind, received[-1].media) == ("Só texto", "text", ())
+
+    # When Lifeboard stops in the middle, the message comes again, whole and once.
+    stopped = []
+
+    def stop_once(method, path, **options):
+        if len(stopped) < 2:
+            stopped.append(path)
+            raise httpx.ReadError("Stopped") if len(stopped) == 1 else httpx.ConnectError("Lifeboard stopped")
+        return stream(method, path, **options)
+
+    transport.client.stream = stop_once
+    await say("De novo", ("b.pdf", report))
+    count += 1
+    message = await arrived(count)
+    transport.client.stream = stream
+    assert (message.text, len(message.media)) == ("De novo", 1), message
+    await asyncio.sleep(1)
+    assert len(received) == count, [message.text for message in received]
+
+    # What Hermes sends, each file with its text.
+    folder = HOME / "enviados"
+    folder.mkdir()
+    for name, content in (("foto.jpg", original), ("video.mp4", video), ("som.mp3", sound), ("Relatório \"final\".pdf", report), ("vazio.txt", b"")):
+        (folder / name).write_bytes(content)
+    for kind, name, shown_as in (("image", "foto.jpg", "photo"), ("video", "video.mp4", "video"), ("voice", "som.mp3", "audio"), ("document", "Relatório \"final\".pdf", "file")):
+        receipt = await transport.send(Outbound("notas", "Aqui está", payload=Media(kind, str(folder / name))))
+        shown = await last()
+        file = shown["attachments"][0]
+        assert receipt.success and receipt.message_id == str(shown["id"]), receipt
+        assert (shown["text"], shown["state"], file["kind"], file["name"]) == ("Aqui está", "done", shown_as, name), shown
+        assert await original_of(file) == (folder / name).read_bytes()
+    await transport.send(Outbound("notas", "", payload=Media("document", str(folder / "video.mp4"), "Praia.mp4")))
+    assert (await last())["attachments"][0]["name"] == "Praia.mp4"
+    # The way the gateway asks for it.
+    assert (await adapter.send_image_file(chat_id="notas", image_path=str(folder / "foto.jpg"))).success
+    assert (await last())["attachments"][0]["digest"]
+
+    # An address is downloaded, or sent as it is when it can't be.
+    download = base.cache_image_from_url
+
+    async def downloaded(url, ext=".jpg", retries=2):
+        return str(folder / "foto.jpg")
+
+    base.cache_image_from_url = downloaded
+    receipt = await transport.send(Outbound("notas", "Achei", payload=Media("image_url", "https://example.com/a/casa%20azul.jpg?b=1")))
+    base.cache_image_from_url = download
+    shown = await last()
+    assert receipt.success and not receipt.link_fallback and (shown["text"], shown["attachments"][0]["name"]) == ("Achei", "casa azul.jpg"), shown
+    receipt = await transport.send(Outbound("notas", "Achei", payload=Media("animation_url", "http://127.0.0.1:9/a.gif")))
+    shown = await last()
+    assert receipt.success and receipt.link_fallback and (shown["text"], shown["attachments"]) == ("Achei\n\nhttp://127.0.0.1:9/a.gif", []), shown
+
+    # One that Lifeboard won't take leaves its text and a sentence, and isn't tried again.
+    with (folder / "filme.mp4").open("wb") as file:
+        file.truncate(plugin.LARGEST + 1)
+    for name, reason in (("filme.mp4", "passa do limite de 100 MB"), ("vazio.txt", "está vazio"), ("nada.pdf", "não pôde ser lido")):
+        receipt = await transport.send(Outbound("notas", "Aqui está", payload=Media("document", str(folder / name))))
+        shown = await last()
+        assert not receipt.success and receipt.permanent and receipt.delivered_ids == (str(shown["id"]),), receipt
+        assert (shown["text"], shown["attachments"]) == (f"Aqui está\n\n(O arquivo {name} ficou de fora: {reason}.)", []), shown
+    request, sent = transport._request, []
+
+    def answering(*answers):
+        """What happens to each request, before or after Lifeboard gets it. Then all is well."""
+        left = list(answers)
+        sent.clear()
+
+        async def follow(method, path, **options):
+            sent.append((method, path))
+            answer = left.pop(0) if left else None
+            if isinstance(answer, int):
+                raise httpx.HTTPStatusError("", request=httpx.Request(method, URL), response=httpx.Response(answer))
+            result = await request(method, path, **options) if not isinstance(answer, httpx.ConnectError) else None
+            if answer:
+                raise answer
+            return result
+        transport._request = follow
+
+    photo = Outbound("notas", "Aqui está", payload=Media("image", str(folder / "foto.jpg")))
+    answering(507)
+    receipt = await transport.send(photo)
+    assert receipt.permanent and "falta espaço" in (await last())["text"], receipt
+
+    # The answer was lost after Lifeboard stored it: the same key again, and one message.
+    before = (await last())["id"]
+    answering(httpx.ReadTimeout(""))
+    receipt = await transport.send(photo)
+    assert receipt.success and sent[0] == sent[1] and len(sent) == 3, sent
+    assert int(receipt.message_id) == before + 1
+
+    # Nothing shows before the message, so all of it can be sent again. After that, nobody knows.
+    answering(httpx.ConnectError(""), httpx.ConnectError(""))
+    receipt = await transport.send(photo)
+    assert (receipt.success, receipt.never_sent, receipt.uncertain, receipt.permanent) == (False, True, False, False), receipt
+    assert (await last())["id"] == before + 1
+    answering(None, httpx.ReadTimeout(""))
+    receipt = await transport.send(photo)
+    assert (receipt.success, receipt.never_sent, receipt.uncertain) == (False, False, True), receipt
+    transport._request = request
+    assert "MEDIA:/" in plugin.HINT
 
 
 async def check_commands(transport, plugin, feed, lose_connection):
@@ -324,9 +518,7 @@ async def main():
         await until(refused)
         assert entry.response is None
 
-        # Files aren't lost in silence.
-        await transport.send(Outbound("notas", "", payload=Media("document", "/tmp/relatorio.pdf")))
-        assert "relatorio.pdf" in (await last())["text"]
+        await check_files(transport, plugin, adapter, owner, channel["id"], last, received)
 
         await transport.processing_finished("notas", None, "success")
         assert not next(channel for channel in (await feed())["channels"]["saved"] if channel["name"] == "Notas")["working"]
