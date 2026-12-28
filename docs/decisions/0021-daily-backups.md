@@ -11,6 +11,15 @@ places and notes of events, and the permission given to Google. Decision 0006
 asks for backups of the database and of the root key in separate places, without
 saying how.
 
+Only the credentials are encrypted inside the database (0006). The log, the tasks
+and the events are plain text, and a backup leaves the machine. Encrypting only the
+credentials would leave years of personal notes readable to whoever got into the
+synced folder.
+
+The whole database in use could be encrypted too, with an extension such as
+SQLCipher. The key would have to be on the same machine, readable by the same user,
+so it would add a dependency and protect little.
+
 ## Decision
 
 - Lifeboard copies its own database once a day, compressed and encrypted, to a
@@ -21,7 +30,8 @@ saying how.
   machine that was off still makes it later, and failures are tried again.
 - The whole copy is encrypted before it reaches the folder, with AES-256-GCM and a
   key derived from the root key (0006). Without it, the copy can't be read, and a
-  changed one is refused.
+  changed one is refused. It uses the OpenSSL that comes with Ruby, so restoring
+  needs no other tool and no password to type in each backup.
 - Each copy is taken by SQLite while Lifeboard is in use, checked, and read back
   before it replaces anything.
 - The last 14 days are kept, and the first backup of each of the last 12 months.
@@ -40,6 +50,9 @@ saying how.
   backups.
 - Without the root key, no backup can be restored. What is written only in
   Lifeboard would be lost if the machine and the saved key were lost together.
-- The database in use isn't encrypted as a whole. The key would have to be on the
-  same machine to open it, so what protects it there is the encryption of the disk.
+- The database in use stays readable on the machine that runs Lifeboard. Against
+  someone who takes the machine, only encrypting its disk helps, and that is a
+  setting of the system, not of Lifeboard.
+- Restoring depends on this project's code, because the format of the encrypted file
+  is its own. It is small, and described in `lib/lifeboard/sealed.rb`.
 - Lifeboard knows the backup is in the folder, not that it was uploaded.
