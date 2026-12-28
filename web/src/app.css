@@ -295,10 +295,20 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .bubble.revealed { animation: 2.5s ease-out revealed; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .chosen { font: .8125rem var(--mono); color: var(--graphite); }
+/* What the assistant offers to do. A result takes as much room as the button that was there. */
+.offers { margin-top: .9rem; border-top: 1px solid var(--hair); }
+.offers li { padding: .85rem 0; border-bottom: 1px solid var(--hair); }
+.offers .choices, .offers .chosen, .offers .problem { margin-top: .6rem; }
+.offers .chosen { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; line-height: 1.5; }
+.offers .doing .chosen::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--signal); animation: 1.2s ease-in-out infinite alternate working; }
+.offers .over > p { color: var(--graphite); }
+/* Two lines of a long label fit in these corners. */
+.offers button { border-radius: 1.375rem; text-align: left; }
+.bubble:has(.offers) .photos:not(.several) { width: min(100%, 22rem * var(--proportion)); }
 .working { margin-top: 1.1rem; font: .8125rem var(--mono); color: var(--graphite); }
 .working i { display: inline-block; width: 6px; height: 6px; margin-left: .5rem; border-radius: 50%; background: var(--signal); animation: 1.2s ease-in-out infinite alternate working; }
 @keyframes working { to { opacity: .2; } }
-@media (prefers-reduced-motion: reduce) { .working i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .working i, .offers .doing .chosen::before { animation: none; } }
 .conversation form { padding: .6rem 0; border-top: 1px solid var(--hair); }
 .conversation form > div { position: relative; display: flex; align-items: flex-end; gap: .5rem; }
 .conversation form .about, .conversation form .problem { margin: 0 0 .5rem; font-size: .875rem; }

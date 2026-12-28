@@ -28,9 +28,24 @@ shutil.copytree(Path(__file__).parent, HOME / "plugins/lifeboard", ignore=shutil
 (HOME / "config.yaml").write_text(json.dumps({
     "plugins": {"enabled": ["lifeboard", "estufa"]},
     "streaming": {"enabled": True},
-    "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}}}},
+    "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}, "action_command": str(HOME / "fazer")}}},
 }))
-
+# What runs when he taps a suggestion. Some of them wait for a file, to end when the test wants, and
+# one doesn't want to end.
+(HOME / "fazer").write_text("""#!/bin/sh
+cd "$(dirname "$0")"
+echo "$# $1" >> feitas
+case "$1" in
+  luz) echo "Primeira linha"; printf '\\033[1;32mTarefa criada\\033[0m em\\tFinanças\\n\\n  \\n'; echo "Um aviso" >&2 ;;
+  agua) echo "Quase"; echo "A nota mudou agora há pouco" >&2; [ -e consertada ] || exit 3; echo "Agora foi" ;;
+  gas) echo "Só na saída normal"; exit 1 ;;
+  muda-*) exit "${1#muda-}" ;;
+  longa) head -c 200000 /dev/zero | tr '\\0' x; echo; head -c 3000 /dev/zero | tr '\\0' y ;;
+  espera-*) while [ ! -e "$1" ]; do sleep 0.05; done; echo "Terminada $1" ;;
+  presa) trap '' TERM; sh -c 'trap "" TERM; echo $$ > filha; sleep 20; sleep 20' & echo $$ > presa; wait; sleep 20; sleep 20 ;;
+esac
+""")
+(HOME / "fazer").chmod(0o700)
 
 
 def write_skill(name, description):
@@ -367,6 +382,249 @@ async def check_commands(transport, plugin, feed, lose_connection):
     plugin.logger.removeHandler(handler)
 
 
+def alive(name):
+    try:
+        os.kill(int((HOME / name).read_text()), 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+async def check_actions(transport, plugin, owner, channel, feed, received, restart):
+    """What he taps in a suggestion runs once, by itself, and he always gets to know how it ended."""
+    received.clear()
+    logged, told = [], []
+    request = transport._request
+    plugin.logger.addHandler(handler := logging.Handler())
+    handler.emit = lambda record: logged.append(record.getMessage())
+    level = plugin.logger.level
+    plugin.logger.setLevel(logging.DEBUG)
+
+    async def follow(method, path, **options):
+        if "/questions/action:" in path or method == "POST" and path.endswith("inbox"):
+            told.append((path.rsplit(":")[-1], options["json"].get("outcome", options["json"].get("running"))))
+        return await request(method, path, **options)
+
+    transport._request = follow
+
+    def runs(name):
+        return (HOME / "feitas").read_text().splitlines().count(f"1 {name}") if (HOME / "feitas").exists() else 0
+
+    async def suggest(*names, value=None):
+        questions = [{"key": f"action:{name}", "text": f"Fazer {name}", "options": [{"label": "Fazer", "value": value or name}]} for name in names]
+        await request("POST", plugin.MESSAGES, json={"channel": "notas", "text": "", "questions": questions})
+
+    async def shown(name):
+        return next(question for message in (await feed())["messages"]["saved"] for question in message["questions"] if question["text"] == f"Fazer {name}")
+
+    async def tap(name):
+        question = await shown(name)
+        answer = await owner.post(f"/api/v1/questions/{question['id']}/answer", json={"option_id": question["options"][0]["id"]})
+        assert answer.status_code == 204, answer.text
+
+    async def became(name, outcome, seconds=10):
+        async def there():
+            question = await shown(name)
+            return question if question["outcome"] == outcome else None
+        question = await until(there, seconds)
+        assert question["open"] == (outcome == "failed"), question
+        return question["result"]
+
+    async def true(check, seconds=10):
+        async def look():
+            return check()
+        await until(look, seconds)
+
+    # Done, with the last line, clean.
+    await suggest("luz", "agua", "gas", "muda-0", "muda-7", "longa")
+    await tap("luz")
+    assert await became("luz", "done") == "Tarefa criada em Finanças"
+    assert told == [("luz", "running"), ("luz", "done")], told
+
+    # Failed, and then done.
+    await tap("agua")
+    assert await became("agua", "failed") == "A nota mudou agora há pouco"
+    (HOME / "consertada").touch()
+    await tap("agua")
+    assert await became("agua", "done") == "Agora foi"
+    assert runs("agua") == 2
+
+    for name, outcome, expected in (("gas", "failed", "Só na saída normal"), ("muda-0", "done", plugin.DONE), ("muda-7", "failed", plugin.NO_REASON)):
+        await tap(name)
+        assert await became(name, outcome) == expected
+    await tap("longa")
+    result = await became("longa", "done")
+    assert len(result) == plugin.LONGEST_RESULT and set(result[:-1]) == {"y"}, len(result)
+
+    # One at a time, in order, while messages and stops go on arriving.
+    await suggest("espera-1", "espera-2")
+    await tap("espera-1")
+    await became("espera-1", "running")
+    await tap("espera-2")
+    await true(lambda: "action:espera-2" in transport.actions)
+    for path, body in (("messages", {"text": "Oi", "key": str(uuid.uuid4())}), ("stop", None)):
+        await owner.post(f"/api/v1/channels/{channel}/{path}", json=body)
+    await true(lambda: {message.text for message in received} == {"Oi", "/stop"}, 3)
+    assert (await shown("espera-2"))["outcome"] is None and runs("espera-2") == 0
+    (HOME / "espera-2").touch()
+    (HOME / "espera-1").touch()
+    assert await became("espera-2", "done") == "Terminada espera-2"
+    assert [outcome for name, outcome in told if name == "espera-1"] == ["running", "done"]
+    assert told[-4:] == [("espera-1", "running"), ("espera-1", "done"), ("espera-2", "running"), ("espera-2", "done")], told
+
+    # The same answer again, because the confirmation was lost, or for any other reason.
+    lost = []
+
+    async def lose_confirmation(method, path, **options):
+        if method == "PUT" and path.endswith("inbox") and not lost:
+            lost.append(path)
+            raise httpx.ReadTimeout("")
+        return await follow(method, path, **options)
+
+    transport._request = lose_confirmation
+    await suggest("espera-3")
+    await tap("espera-3")
+    await became("espera-3", "running")
+    await true(lambda: ("inbox", ["action:espera-3"]) in [(name.rsplit("/")[-1], outcome) for name, outcome in told])
+    again = {"messages": [], "stops": [], "answers": [{"key": "action:espera-3", "channel": "notas", "value": "espera-3"}]}
+    for _ in range(2):
+        await transport._take(dict(again), None)
+    (HOME / "espera-3").touch()
+    await became("espera-3", "done")
+    await asyncio.sleep(0.5)
+    assert lost and runs("espera-3") == 1 and not transport.actions
+
+    # Lifeboard isn't there when it ends.
+    down, tries = True, []
+
+    async def stopped(method, path, **options):
+        if down:
+            tries.append((method, path))
+            raise httpx.ConnectError("Lifeboard stopped")
+        return await follow(method, path, **options)
+
+    transport._request = follow
+    await suggest("espera-4", "espera-5")
+    await tap("espera-4")
+    await became("espera-4", "running")
+    await tap("espera-5")
+    await true(lambda: "action:espera-5" in transport.actions)
+    transport._request = stopped
+    # Ends the request that is waiting for news.
+    await owner.post(f"/api/v1/channels/{channel}/stop")
+    (HOME / "espera-5").touch()
+    (HOME / "espera-4").touch()
+    await true(lambda: sum(method == "PATCH" for method, _ in tries) >= 2 and ("POST", "/api/v1/assistant/inbox") in tries)
+    assert (await shown("espera-4"))["outcome"] == "running"
+    told.clear()
+    down = False
+    assert await became("espera-4", "done", 15) == "Terminada espera-4"
+    assert await became("espera-5", "done", 15) == "Terminada espera-5"
+    assert runs("espera-4") == runs("espera-5") == 1, told
+    await true(lambda: any(name.endswith("inbox") for name, _ in told))
+
+    # The failure arrived but its answer was lost, and he taps again before it is told again.
+    lost.clear()
+
+    async def lose_answer(method, path, **options):
+        answer = await follow(method, path, **options)
+        if method == "PATCH" and options["json"].get("outcome") == "failed" and not lost:
+            lost.append(path)
+            raise httpx.ReadTimeout("")
+        return answer
+
+    (HOME / "consertada").unlink()
+    transport._request = lose_answer
+    await request("POST", plugin.MESSAGES, json={"channel": "notas", "text": "", "questions": [
+        {"key": "action:outra", "text": "Fazer outra", "options": [{"label": "Fazer", "value": "agua"}]}]})
+    told.clear()
+    await tap("outra")
+    await became("outra", "failed")
+    (HOME / "consertada").touch()
+    await tap("outra")
+    assert await became("outra", "done") == "Agora foi"
+    assert [outcome for name, outcome in told if name == "outra"] == ["running", "failed", "running", "done"], told
+    transport._request = follow
+
+    # It fails while a message that came with it is still being opened, and he taps again.
+    opened, held, waits = transport._open, True, []
+
+    async def hold(method, path, **options):
+        while method == "GET" and held:
+            waits.append(path)
+            await asyncio.sleep(0.05)
+        return await follow(method, path, **options)
+
+    async def open_slowly(message):
+        await became("gas-2", "failed")
+        await tap("gas-2")
+        return await opened(message)
+
+    transport._request, transport._open = hold, open_slowly
+    await suggest("gas-2", value="gas")
+    await owner.post(f"/api/v1/channels/{channel}/stop")
+    await true(lambda: waits)
+    await tap("gas-2")
+    await owner.post(f"/api/v1/channels/{channel}/messages", json={"text": "Junto", "key": str(uuid.uuid4())})
+    count, held = runs("gas"), False
+    await true(lambda: received[-1].text == "Junto" and runs("gas") == count + 2)
+    await became("gas-2", "failed")
+    transport._request, transport._open = follow, opened
+
+    # Never run: nothing to run it with, a name that isn't one, and one that Lifeboard doesn't have.
+    command = transport.extra["action_command"]
+    count = len((HOME / "feitas").read_text().splitlines())
+    for name, value, setting, expected in (
+        ("a", None, None, plugin.NOT_SET), ("b", None, str(HOME / "nada"), plugin.NOT_FOUND), ("c", "luz; ls", command, plugin.BAD_NAME),
+        ("d", "../luz", command, plugin.BAD_NAME), ("e", "luz\n", command, plugin.BAD_NAME)):
+        transport.extra["action_command"] = setting
+        await suggest(name, value=value)
+        await tap(name)
+        assert await became(name, "failed") == expected, name
+    transport.extra["action_command"] = command
+    transport._line_up({"key": "action:sumiu", "value": "luz"})
+    await true(lambda: not transport.actions)
+    assert len((HOME / "feitas").read_text().splitlines()) == count
+
+    # One that never ends is ended, with what it started, even if it doesn't want to.
+    longest, plugin.LONGEST_ACTION, plugin.GRACE = plugin.LONGEST_ACTION, 0.5, 0.3
+    await suggest("presa")
+    await tap("presa")
+    assert await became("presa", "failed") == plugin.TOO_LONG
+    assert not alive("presa") and not alive("filha")
+    plugin.LONGEST_ACTION = longest
+
+    # He never sees the message of the questions that aren't valid anymore, and the log only has codes.
+    assert not any("nada foi feito" in message["text"] for message in (await feed())["messages"]["saved"][-30:])
+    assert any("exit code 3" in line for line in logged), logged
+    for words in ("Tarefa criada", "A nota mudou", "Agora foi", "Terminada", "yyy"):
+        assert not any(words in line for line in logged), logged
+
+    # Hermes restarts in the middle: nothing is left running, and it isn't tried again by itself.
+    for file in ("presa", "filha"):
+        (HOME / file).unlink()
+    await suggest("de-novo", "na-fila", value="presa")
+    await suggest("aberta")
+    await tap("de-novo")
+    await became("de-novo", "running")
+    await true(lambda: (HOME / "filha").exists() and (HOME / "filha").read_text())
+    await tap("na-fila")
+    await true(lambda: "action:na-fila" in transport.actions)
+    transport._request = request
+    count = runs("presa")
+    await restart()
+    assert not alive("presa") and not alive("filha")
+    for name in ("de-novo", "na-fila"):
+        assert "reiniciou no meio" in await became(name, "failed")
+    assert (await shown("aberta"))["open"]
+    await asyncio.sleep(0.5)
+    assert runs("presa") == count
+    await tap("aberta")
+    await became("aberta", "done")
+    plugin.logger.removeHandler(handler)
+    plugin.logger.setLevel(level)
+
+
 async def main():
     discover_plugins()
     platform = load_gateway_config().platforms[Platform("lifeboard")]
@@ -470,7 +728,7 @@ async def main():
             card = ClarifyCard("session", f"c{number}", tuple(choices), False)
             assert (await transport.send(Outbound("notas", f"Posso?\n{t('gateway.clarify.skip_hint')}", payload=card))).success
             shown = await last()
-            question = shown["question"]
+            question = shown["questions"][0]
             assert shown["text"] == "Posso?", shown
             assert [option["style"] for option in question["options"]] == ["primary", None, None]
             option = next(option for option in question["options"] if option["label"] == label)
@@ -510,7 +768,7 @@ async def main():
         # Someone else's question can't be answered from here.
         entry = clarify_gateway.register("c3", "session", "Posso?", ["Sim"], authority={**authority, "requester_id": "someone"})
         await transport.send(Outbound("notas", "Posso?", payload=ClarifyCard("session", "c3", ("Sim",), False)))
-        question = (await last())["question"]
+        question = (await last())["questions"][0]
         await owner.post(f"/api/v1/questions/{question['id']}/answer", json={"option_id": question["options"][0]["id"]})
 
         async def refused():
@@ -524,6 +782,18 @@ async def main():
         assert not next(channel for channel in (await feed())["channels"]["saved"] if channel["name"] == "Notas")["working"]
         missing = await transport.send(Outbound("nada", "Oi"))
         assert not missing.success and missing.permanent
+
+        others = asyncio.all_tasks()
+
+        async def restart():
+            nonlocal transport
+            before = {transport.listener, transport.teller, transport.runner}
+            await transport.disconnect()
+            assert all(task.done() for task in before) and asyncio.all_tasks() <= others - before, asyncio.all_tasks()
+            transport = factory.create(platform)
+            assert await transport.connect(dispatch, report_failure=report_failure, is_reconnect=False)
+
+        await check_actions(transport, plugin, owner, channel["id"], feed, received, restart)
         assert not failures, failures
         await transport.disconnect()
     print("adapter ok")

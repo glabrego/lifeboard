@@ -8,7 +8,7 @@ Rails.application.config.filter_parameters += [
   # Signing in to Google, and what is written about events.
   :client_id, :verifier, /\Acode\z/, /\Astate\z/, :title, :location, :note, :starts_at, :ends_at,
   # Conversations, and the devices that get notifications.
-  /\Atext\z/, /\Alabel\z/, :endpoint, :p256dh, /\Aauth\z/,
+  /\Atext\z/, /\Alabel\z/, /\Aresult\z/, :endpoint, :p256dh, /\Aauth\z/,
   # The names of files.
   /\Aname\z/
 ]

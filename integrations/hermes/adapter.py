@@ -3,17 +3,27 @@
 Hermes asks Lifeboard for news on the local interface and writes the answers
 there, and also the list of its commands. Lifeboard never calls Hermes and works
 without it. See docs/decisions/0023-conversations-in-lifeboard.md,
-0025-command-autocomplete.md and 0026-files-in-conversations.md
+0025-command-autocomplete.md, 0026-files-in-conversations.md and
+0027-suggestions-with-buttons.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
-(the address in LIFEBOARD_HOSTS) and ``channel_prompts`` (by channel key).
+(the address in LIFEBOARD_HOSTS), ``channel_prompts`` (by channel key) and
+``action_command``, the path of the program that does what he taps in a suggestion.
+It gets the name of the action as its only argument, and can take up to 10 minutes.
+Exit code 0 is done and any other is failed. He sees the last line of what it wrote
+to stdout or, when it failed, to stderr. It has to refuse what was already done.
 """
 
 import asyncio
 import dataclasses
 import logging
+import os
 import re
+import signal
+import tempfile
+import unicodedata
 import uuid
+from contextlib import suppress
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urlsplit
 
@@ -51,6 +61,23 @@ KINDS = {"image": "photo", "video": "video", "audio": "audio"}
 PHONE_PHOTOS = {"image/heic": ".heic", "image/heif": ".heif", "image/avif": ".avif"}
 # Why Lifeboard didn't take a file, for him to read.
 REASONS = {413: "passa do limite de 100 MB", 507: "falta espaço no disco do Lifeboard"}
+# Suggestions have keys that start like this, and options whose value is what has to run.
+ACTION = "action:"
+ACTION_NAME = re.compile(r"[0-9a-zA-Z_-]{1,64}")
+# Seconds for an action, and then for it to end by itself. Hermes waits 5 for a plugin to disconnect.
+LONGEST_ACTION = 600
+GRACE = 2
+# The same limit as Lifeboard, and how much of the end of an output is looked at.
+LONGEST_RESULT = 500
+OUTPUT = 64 * 1024
+ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])")
+# What he reads when the program itself didn't say it.
+DONE = "Feito."
+NO_REASON = "Não deu certo, e não sei dizer por quê. Confira antes de tentar de novo."
+TOO_LONG = "Demorou demais e foi interrompido no meio. Confira antes de tentar de novo."
+NOT_SET = "O Dobby ainda não está configurado para fazer isso. Nada foi feito."
+NOT_FOUND = "O Dobby não conseguiu abrir o programa que faz isso. Nada foi feito."
+BAD_NAME = "Este botão veio com um erro. Nada foi feito."
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
@@ -59,6 +86,14 @@ HINT = (
     "Photos, videos and audio open there, other files are downloaded, and each can have up to 100 MB. "
     "The files he sends you are the originals, with all their metadata, but Hermes only keeps them for a while."
 )
+
+
+@dataclasses.dataclass(eq=False)
+class Action:
+    """A suggestion that he tapped."""
+    key: str
+    name: str
+    failed: bool = False
 
 
 class Refused(Exception):
@@ -101,6 +136,33 @@ def paragraphs(*parts):
     return "\n\n".join(filter(None, parts))
 
 
+def last_line(file):
+    """The last line with something in it, without colors and other signs for a terminal."""
+    file.seek(max(0, file.seek(0, os.SEEK_END) - OUTPUT))
+    for line in reversed(ANSI.sub("", file.read().decode("utf-8", "replace")).splitlines()):
+        line = " ".join("".join(sign for sign in line if sign == "\t" or unicodedata.category(sign) != "Cc").split())
+        if line:
+            return line if len(line) <= LONGEST_RESULT else line[:LONGEST_RESULT - 1] + "\u2026"
+    return ""
+
+
+async def end(process):
+    """Ends a program and everything that it started, even if this is canceled meanwhile."""
+    if process.returncode is not None:
+        return
+    # Without permission, or missing, there is nothing of it left.
+    gone = suppress(ProcessLookupError, PermissionError)
+    try:
+        with gone:
+            os.killpg(process.pid, signal.SIGTERM)
+        with suppress(TimeoutError):
+            await asyncio.wait_for(process.wait(), GRACE)
+    finally:
+        with gone:
+            os.killpg(process.pid, signal.SIGKILL)
+    await process.wait()
+
+
 async def pieces(path):
     with path.open("rb") as file:
         while piece := await asyncio.to_thread(file.read, PIECE):
@@ -120,6 +182,7 @@ class LifeboardTransport:
         self.names = {}
         self.listener = None
         self.teller = None
+        self.runner = None
         # The list of commands that Lifeboard has, and when to look at it before the time.
         self.told = None
         self.connected = asyncio.Event()
@@ -127,15 +190,19 @@ class LifeboardTransport:
         self.working = set()
         # Questions on the screen: key -> (channel, what to do with the answer).
         self.questions = {}
+        # What he tapped: key -> action, until Lifeboard knows how it ended. They run in the order of the line.
+        self.actions = {}
+        self.line = asyncio.Queue()
 
     async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None):
         await self._start_over()
         self.listener = asyncio.create_task(self._listen(dispatch, report_failure, report_status))
         self.teller = asyncio.create_task(self._tell_commands())
+        self.runner = asyncio.create_task(self._run_actions())
         return True
 
     async def disconnect(self):
-        tasks = [task for task in (self.listener, self.teller) if task]
+        tasks = [task for task in (self.listener, self.teller, self.runner) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -244,7 +311,8 @@ class LifeboardTransport:
             await self._close(key)
 
     async def _start_over(self):
-        answer = await self._request("POST", "/api/v1/assistant/inbox")
+        # Lifeboard takes for interrupted what isn't in this list.
+        answer = await self._request("POST", "/api/v1/assistant/inbox", json={"running": list(self.actions)})
         self.names = {channel["key"]: channel["name"] for channel in answer.json()["channels"]}
         self.working.clear()
         # It may be another Lifeboard, or a newer one.
@@ -313,9 +381,16 @@ class LifeboardTransport:
         for stop in news["stops"]:
             await dispatch(self._inbound(stop["channel"], "/stop"))
         for answer in news["answers"]:
-            if ("answer", answer["key"]) not in self.taken:
+            if answer["key"].startswith(ACTION):
+                self._line_up(answer)
+            elif ("answer", answer["key"]) not in self.taken:
                 self.taken.add(("answer", answer["key"]))
                 await self._answered(answer)
+        if any(answer["key"].startswith(ACTION) for answer in news["answers"]):
+            # Before the messages, whose files can take a while. One that fails meanwhile can be tapped again,
+            # and that would be confirmed too.
+            await self._confirm(news, [])
+            news = {**news, "answers": []}
         arrived = []
         for message in news["messages"]:
             arrived.append(message["id"])
@@ -418,6 +493,77 @@ class LifeboardTransport:
                 await self._say(channel, "Pode escrever a resposta.")
             return accepted
         return resolve_gateway_clarify(card.clarify_id, card.choices[int(value)])
+
+    def _line_up(self, answer):
+        current = self.actions.get(answer["key"])
+        # The same tap comes again when the confirmation was lost. After a failure it is another one, because
+        # only what Lifeboard knows that failed can be tapped.
+        if current and not current.failed:
+            return
+        self.actions[answer["key"]] = action = Action(answer["key"], answer["value"])
+        self.line.put_nowait(action)
+
+    async def _run_actions(self):
+        """One at a time, because two of them may write to the same note. Apart from everything else, because
+        they can take minutes."""
+        while True:
+            action = await self.line.get()
+            # Lifeboard has to know before it starts. If not, after a restart it would come and run again.
+            if await self._tell(action, "running"):
+                try:
+                    outcome, result = await self._run(action.name)
+                except Exception as error:
+                    logger.warning("[lifeboard] An action was lost (%s)", type(error).__name__)
+                    outcome, result = "failed", NO_REASON
+                action.failed = outcome == "failed"
+                await self._tell(action, outcome, result)
+            if self.actions.get(action.key) is action:
+                del self.actions[action.key]
+
+    async def _run(self, name):
+        command = self.extra.get("action_command")
+        if not command:
+            return "failed", NOT_SET
+        if not ACTION_NAME.fullmatch(name):
+            return "failed", BAD_NAME
+        # Files and not pipes, which would wait for anything that the program leaves running.
+        with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+            try:
+                process = await asyncio.create_subprocess_exec(
+                    str(Path(command).expanduser()), name, stdin=asyncio.subprocess.DEVNULL, stdout=output, stderr=errors, start_new_session=True)
+            except OSError as error:
+                logger.warning("[lifeboard] The program of the actions didn't open (%s)", type(error).__name__)
+                return "failed", NOT_FOUND
+            try:
+                code = await asyncio.wait_for(process.wait(), LONGEST_ACTION)
+            except TimeoutError:
+                logger.warning("[lifeboard] An action took too long")
+                return "failed", TOO_LONG
+            finally:
+                await end(process)
+            # Never what it wrote, which can be personal.
+            logger.info("[lifeboard] An action ended with exit code %s", code)
+            if code == 0:
+                return "done", last_line(output) or DONE
+            return "failed", last_line(errors) or last_line(output) or NO_REASON
+
+    async def _tell(self, action, outcome, result=None):
+        """Tells Lifeboard about an action, however long it takes to answer. False if it doesn't matter anymore."""
+        failures = 0
+        # Another tap takes the place of one that failed.
+        while self.actions.get(action.key) is action:
+            try:
+                await self._request("PATCH", f"/api/v1/assistant/questions/{quote(action.key, safe=':')}", json={"outcome": outcome, "result": result})
+                return True
+            except httpx.HTTPStatusError as error:
+                if error.response.status_code in (404, 422):
+                    logger.warning("[lifeboard] Lifeboard doesn't have a suggestion anymore (%s)", error.response.status_code)
+                    return False
+            except httpx.HTTPError:
+                pass
+            await asyncio.sleep(min(2 ** failures, 5))
+            failures = min(failures + 1, 3)
+        return False
 
     def _is_review(self, text):
         # What Hermes changed in its own skills and memory, some time after an answer. It has no

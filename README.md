@@ -163,6 +163,33 @@ Each photo or file can have up to 100 MB. The originals are deleted 30 days afte
 were sent, and a small copy of each photo stays. The reasons are in
 [0026](docs/decisions/0026-files-in-conversations.md).
 
+### Suggestions with buttons
+
+A message can have up to 25 suggestions, each with its own text and buttons. Tapping one
+runs it at once, and its result takes the place of the buttons. A script on the same machine
+sends them with the key of the assistant, to `POST /api/v1/assistant/messages`:
+
+```json
+{ "channel": "general", "text": "", "questions": [ {
+  "key": "action:a2660f94", "text": "**Water bill.** Creates a task for the 6th.",
+  "options": [ { "label": "Create task", "value": "a2660f94", "style": "primary" } ]
+} ] }
+```
+
+The plugin gives the `value` to a program of yours, as its only argument. Add it to
+`platforms.lifeboard.extra`:
+
+```yaml
+action_command: /path/to/program
+```
+
+Exit code 0 is done, and anything else is failed. The last line that it writes, to stdout or
+to stderr when it fails, is the result that shows. It should accept only the names that it
+knows, and refuse what was already done. When the same thing was done somewhere else, tell
+Lifeboard with `PATCH /api/v1/assistant/questions/action:a2660f94` and
+`{ "outcome": "done", "result": "…" }`. The reasons are in
+[0027](docs/decisions/0027-suggestions-with-buttons.md).
+
 `integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
 
 ### Notifications

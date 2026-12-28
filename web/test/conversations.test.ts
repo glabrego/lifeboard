@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs"
 import { beforeEach, expect, test } from "vitest"
 import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, said, unread, when } from "../src/lib/conversations"
-import type { Attachment, Channel, Message } from "../src/lib/db"
+import type { Attachment, Channel, Message, Question } from "../src/lib/db"
 
 const at = (day: number, hour: number) => new Date(2030, 0, day, hour).toISOString()
 const message = (id: number, sent_at: string, more: Partial<Message> = {}): Message =>
-  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, question: null, attachments: [], ...more })
+  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, questions: [], attachments: [], ...more })
 const channel = (read_at: string | null) => ({ id: 1, name: "Notas", position: 1, read_at, working: false }) as Channel
 
 const kept = new Map<string, string>()
@@ -40,6 +40,13 @@ test("says what a message has when there are no words", () => {
   const attachments = [ { kind: "photo", name: "IMG_1.jpeg" } as Attachment ]
   expect(said(message(1, at(10, 8), { text: "", attachments }))).toBe("Foto")
   expect(said(message(1, at(10, 8), { text: "**Olha**", attachments }))).toBe("Olha")
+})
+
+test("says the first suggestion of a message without a text of its own", () => {
+  const questions = [ { text: null }, { text: "**Pagar a água.** Senha: ||1234||" }, { text: "Outra" } ] as Question[]
+  const attachments = [ { kind: "photo", name: "IMG_1.jpeg" } as Attachment ]
+  expect(said(message(1, at(10, 8), { text: "", questions, attachments }))).toBe("Pagar a água. Senha: ▒▒▒")
+  expect(said(message(1, at(10, 8), { text: "E-mails", questions }))).toBe("E-mails")
 })
 
 // The notifications are tested with the same ones, in preview_test.rb.

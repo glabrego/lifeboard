@@ -26,13 +26,16 @@ class AssistantAccess < ApplicationRecord
 
   # What was going on when it stopped won't be finished, and he isn't told about
   # it. An answer still being written is left out, because it goes on when it was
-  # Lifeboard that stopped.
-  def start_over
+  # Lifeboard that stopped. So are the suggestions that it says are still running.
+  def start_over(running: [])
     Channel.where(working: true).find_each do |channel|
       channel.settle(channel.messages.ended.last&.id.to_i)
       channel.update!(working: false)
     end
     Message.where(state: "writing").find_each { |message| message.update!(state: "done") }
+    # It has these, even if Lifeboard stopped before it could confirm them.
+    Question.to_deliver.where(key: running).update_all(delivered_at: Time.current)
+    Question.in_progress.where.not(key: running).find_each { |question| question.report("failed", Question::INTERRUPTED) }
     seen
   end
 end

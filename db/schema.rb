@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -318,8 +318,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_180000) do
     t.datetime "answered_at"
     t.datetime "delivered_at"
     t.datetime "closed_at"
+    t.integer "position", default: 1, null: false
+    t.text "text"
+    t.string "outcome"
+    t.text "result"
     t.index ["key"], name: "index_questions_on_key", unique: true
-    t.index ["message_id"], name: "index_questions_on_message_id", unique: true
+    t.index ["message_id", "position"], name: "index_questions_on_message_id_and_position", unique: true
+    t.index ["message_id"], name: "index_questions_on_message_id"
   end
 
   create_table "readings", force: :cascade do |t|

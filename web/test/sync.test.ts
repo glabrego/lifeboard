@@ -123,10 +123,13 @@ test("gives a place to the commands in a copy made before them", async () => {
   expect((await db.commands.toArray()).map(({ name }) => name)).toEqual([ "new" ])
 })
 
-test("gives a list of files to the messages of a copy made before them", async () => {
+test("gives lists of files and questions to the messages of a copy made before them", async () => {
   const old = new Dexie(db.name)
   old.version(6).stores({ channels: "id", messages: "id", commands: "id", state: "key" })
-  await old.table("messages").put({ id: 1, text: "Oi" })
+  await old.table("messages").bulkPut([ { id: 1, text: "Oi", question: null }, { id: 2, text: "Posso?", question: { id: 3, open: true, options: [] } } ])
   old.close()
-  expect(await db.messages.toArray()).toEqual([ { id: 1, text: "Oi", attachments: [] } ])
+  expect(await db.messages.toArray()).toEqual([
+    { id: 1, text: "Oi", attachments: [], questions: [] },
+    { id: 2, text: "Posso?", attachments: [], questions: [ { id: 3, open: true, text: null, outcome: null, result: null, options: [] } ] }
+  ])
 })

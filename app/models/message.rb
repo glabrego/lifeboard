@@ -13,7 +13,7 @@ class Message < ApplicationRecord
   FILES = { "photo" => %w[ Foto fotos ], "video" => %w[ Vídeo vídeos ], "audio" => %w[ Áudio áudios ] }.freeze
 
   belongs_to :channel
-  has_one :question, dependent: :destroy
+  has_many :questions, -> { order(:position) }, dependent: :destroy, inverse_of: :message
   has_many :attachments, -> { order(:position) }, dependent: :destroy, inverse_of: :message
 
   validates :author, inclusion: { in: AUTHORS }
@@ -21,15 +21,16 @@ class Message < ApplicationRecord
   validates :text, length: { maximum: LONGEST }
   validates :text, presence: true, if: -> { author == "owner" && attachments.empty? }
 
-  scope :for_devices, -> { includes(:attachments, question: :options) }
+  scope :for_devices, -> { includes(:attachments, questions: :options) }
   scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
   scope :worth_telling, -> { ended.where(quiet: false) }
   scope :waiting, -> { where(state: "waiting").order(:id) }
 
-  def ask(key:, options:)
+  def ask(asked)
     transaction do
-      create_question!(key:).tap do |question|
-        options.each.with_index(1) { |option, position| question.options.create!(position:, **option) }
+      asked.each.with_index(1) do |question, position|
+        options = question[:options].map.with_index(1) { |option, place| QuestionOption.new(**option, position: place) }
+        questions.create!(**question, position:, options:)
       end
       # Buttons are sent with their message.
       Change.record(self)
@@ -42,7 +43,7 @@ class Message < ApplicationRecord
   # Whether these photos belong with the ones that have just come. He then opens
   # and saves them together.
   def more_photos?
-    follows? && state == "done" && previous.state == "done" && previous.question.nil? && [ self, previous ].all?(&:photos?) &&
+    follows? && state == "done" && previous.state == "done" && previous.questions.empty? && [ self, previous ].all?(&:photos?) &&
       attachments.size + previous.attachments.size <= Attachment::MOST
   end
 
@@ -63,9 +64,14 @@ class Message < ApplicationRecord
     follows? && (!previous.quiet || previous.attachments.any?) && (channel.read_at.nil? || channel.read_at < previous.updated_at)
   end
 
-  def to_notification = { title: channel.name, body: Preview.of(text).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
+  # Whether it has buttons, and there is nothing left for him to tap.
+  def over? = questions.any? && questions.none?(&:open?)
 
-  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device, attachments: attachments.map(&:to_device) }
+  def suggestions? = questions.any?(&:suggestion?)
+
+  def to_notification = { title: channel.name, body: Preview.of(text.presence || questions.first&.text.to_s).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
+
+  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
 
   private
     # Files without words, right after something that the assistant wrote.

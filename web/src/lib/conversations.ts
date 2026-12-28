@@ -2,6 +2,7 @@ import { dayAndYear, isoDate } from "./dates"
 import type { Attachment, Channel, Message } from "./db"
 import { describe } from "./files"
 import { parseBlocks, plain } from "./markdown"
+import { inWords, suggestionsOf } from "./suggestions"
 
 export const conversationPath = (id: number) => `/conversas/${id}`
 
@@ -34,7 +35,10 @@ export function oneLine(text: string, growing = false): string {
 }
 
 // The same, or what it has when there are no words.
-export const said = ({ text, state, attachments }: Message) => oneLine(text, state === "writing") || describe(attachments)
+export function said(message: Message): string {
+  const [ first ] = suggestionsOf(message)
+  return oneLine(message.text, message.state === "writing") || (first ? inWords(first) : describe(message.attachments))
+}
 
 export interface DayOfMessages { date: string, messages: Message[] }
 

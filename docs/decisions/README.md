@@ -31,3 +31,4 @@ for how these records work.
 | [0024](0024-notifications.md) | Notify about the conversations, with standard web push | Accepted |
 | [0025](0025-command-autocomplete.md) | Offer the commands of the assistant while he types | Accepted |
 | [0026](0026-files-in-conversations.md) | Photos and files in the conversations | Accepted |
+| [0027](0027-suggestions-with-buttons.md) | Suggestions with buttons, which the assistant runs | Accepted |
