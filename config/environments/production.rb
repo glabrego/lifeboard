@@ -9,6 +9,7 @@ Rails.application.configure do
   config.active_record.encryption.primary_key = Lifeboard::RootKey.derive("active_record_primary_key")
   config.active_record.encryption.deterministic_key = Lifeboard::RootKey.derive("active_record_deterministic_key")
   config.active_record.encryption.key_derivation_salt = Lifeboard::RootKey.derive("active_record_salt")
+  config.x.backup_key = Lifeboard::RootKey.derive("backup")
 
   config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH"))
   config.x.images_path = Lifeboard::Paths.data_dir.join("images")

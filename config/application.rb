@@ -9,6 +9,7 @@ require "rails/test_unit/railtie"
 
 require_relative "../lib/lifeboard/paths"
 require_relative "../lib/lifeboard/root_key"
+require_relative "../lib/lifeboard/sealed"
 
 Bundler.require(*Rails.groups)
 

@@ -8,7 +8,7 @@ class BackUpJob < ApplicationJob
 
     Backup.new.take
     Source.backup.record_success
-  rescue SystemCallError, SQLite3::Exception, Zlib::Error, Backup::Failed => error
+  rescue SystemCallError, SQLite3::Exception, Zlib::Error, Lifeboard::Sealed::Invalid, Backup::Failed => error
     Source.backup.record_failure(error)
     logger.error "Backup not made: #{error.class}"
   end

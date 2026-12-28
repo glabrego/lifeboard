@@ -76,7 +76,8 @@ After updating the code, run `bin/install` again and restart `bin/serve`.
 
 Add a folder that is synced elsewhere to `~/.config/lifeboard/lifeboard.env`, as
 `LIFEBOARD_BACKUP_DIR=/path/to/folder`. Lifeboard copies the database to it once a
-day. The root key isn't included, so keep it in a password manager:
+day, encrypted. **Without the root key no backup can be restored**, so keep it in
+a password manager:
 
 ```sh
 bin/root-key copy     # to the clipboard, for 90 seconds
@@ -87,7 +88,7 @@ To restore on a new machine, run `bin/root-key save` before `bin/install`. Then,
 with Lifeboard stopped:
 
 ```sh
-bin/restore /path/to/folder/lifeboard-2030-01-10.sqlite3.gz
+bin/restore /path/to/folder/lifeboard-2030-01-10.sqlite3.gz.sealed
 ```
 
 ## Connecting Google Calendar

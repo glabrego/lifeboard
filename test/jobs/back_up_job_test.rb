@@ -17,7 +17,7 @@ class BackUpJobTest < ActiveSupport::TestCase
       assert_empty @folder.join("backups").children
     end
     travel_to(Time.zone.local(2030, 1, 11, 0, 20)) { BackUpJob.perform_now }
-    assert_equal [ "lifeboard-2030-01-11.sqlite3.gz" ], @folder.join("backups").children.map { |path| path.basename.to_s }
+    assert_equal [ "lifeboard-2030-01-11.sqlite3.gz.sealed" ], @folder.join("backups").children.map { |path| path.basename.to_s }
   end
 
   test "records a failure and tries again in the next hour" do

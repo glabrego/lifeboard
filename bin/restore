@@ -1,10 +1,13 @@
 #!/bin/bash
 # Puts a backup in the place of the database. Stop bin/serve first. The current
-# database is kept in a folder next to it.
+# database is kept in a folder next to it. It needs the root key in use when the
+# backup was made.
 #
-#   bin/restore /path/to/lifeboard-2030-01-10.sqlite3.gz
+#   bin/restore /path/to/lifeboard-2030-01-10.sqlite3.gz.sealed
 set -euo pipefail
-[ $# -eq 1 ] && [ -f "$1" ] || { echo "Usage: bin/restore /path/to/lifeboard-date.sqlite3.gz" >&2; exit 1; }
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "Usage: bin/restore /path/to/lifeboard-date.sqlite3.gz.sealed" >&2; exit 1; }
+project="$(cd "$(dirname "$0")/.." && pwd)"
+[ -d "$HOME/.asdf/shims" ] && export PATH="$HOME/.asdf/shims:/opt/homebrew/bin:$PATH"
 data="${LIFEBOARD_DATA_DIR:-$HOME/.local/share/lifeboard}"
 database="$data/production.sqlite3"
 umask 077
@@ -16,7 +19,14 @@ fi
 
 restored="$data/restored.sqlite3"
 trap 'rm -f "$restored"' EXIT
-gzip -dc "$1" > "$restored"
+ruby -r zlib -r "$project/lib/lifeboard/root_key" -r "$project/lib/lifeboard/sealed" - "$1" "$restored" <<'RUBY'
+sealed, restored = ARGV
+begin
+  File.binwrite(restored, Zlib.gunzip(Lifeboard::Sealed.open(File.binread(sealed), Lifeboard::RootKey.derive("backup"))))
+rescue Lifeboard::Sealed::Invalid, Lifeboard::RootKey::Invalid, Zlib::Error => error
+  abort "#{error.message} Nothing changed."
+end
+RUBY
 [ "$(sqlite3 "$restored" 'PRAGMA integrity_check')" = ok ] || { echo "This backup is damaged. Nothing changed." >&2; exit 1; }
 # With a new identity, devices start their copy over instead of mixing the two.
 sqlite3 "$restored" "DELETE FROM settings WHERE name = 'epoch'"

@@ -23,24 +23,34 @@ class BackupScriptsTest < ActiveSupport::TestCase
   end
 
   test "restores a backup with a new identity and keeps the previous database" do
-    create_database("production.sqlite3", "older")
-    Backup.new(database: @dir.join("production.sqlite3"), folder: @dir.join("backups")).take(Date.new(2030, 1, 10))
-    @dir.join("production.sqlite3").delete
-    create_database("production.sqlite3", "newer")
-
-    run_script("bin/restore", @dir.join("backups/lifeboard-2030-01-10.sqlite3.gz").to_s)
+    backup = back_up_older_database
+    run_script("bin/restore", backup)
     assert_equal [ [ "title", "older" ] ], settings(@dir.join("production.sqlite3"))
     assert_equal [ [ "epoch", "one" ], [ "title", "newer" ] ], settings(@dir.glob("before-restore-*/production.sqlite3").sole)
   end
 
-  test "a damaged backup changes nothing" do
-    create_database("production.sqlite3", "current")
-    @dir.join("bad.gz").binwrite("not a backup")
-    run_script("bin/restore", @dir.join("bad.gz").to_s, success: false)
-    assert_equal [ [ "epoch", "one" ], [ "title", "current" ] ], settings(@dir.join("production.sqlite3"))
+  test "a damaged backup, or one from another root key, changes nothing" do
+    backup = back_up_older_database
+    @dir.join("root_key").write("cd" * 32)
+    assert_match "another root key", run_script("bin/restore", backup, success: false)
+    @dir.join("bad").binwrite("not a backup")
+    assert_match "isn't a Lifeboard backup", run_script("bin/restore", @dir.join("bad").to_s, success: false)
+
+    assert_equal [ [ "epoch", "one" ], [ "title", "newer" ] ], settings(@dir.join("production.sqlite3"))
+    assert_empty @dir.glob("{restored,before-restore}*")
   end
 
   private
+    def back_up_older_database
+      @dir.join("root_key").write(KEY, perm: 0o600)
+      create_database("production.sqlite3", "older")
+      Backup.new(database: @dir.join("production.sqlite3"), folder: @dir.join("backups"),
+                 key: Lifeboard::RootKey.derive("backup", from: KEY)).take(Date.new(2030, 1, 10))
+      @dir.join("production.sqlite3").delete
+      create_database("production.sqlite3", "newer")
+      @dir.join("backups/lifeboard-2030-01-10.sqlite3.gz.sealed").to_s
+    end
+
     def run_script(*command, input: "", success: true)
       env = { "LIFEBOARD_CONFIG_DIR" => @dir.to_s, "LIFEBOARD_DATA_DIR" => @dir.to_s, "PORT" => "1" }
       output, status = Open3.capture2e(env, *command, stdin_data: input, chdir: Rails.root.to_s)

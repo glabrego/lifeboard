@@ -1,18 +1,21 @@
 require "zlib"
 
-# A daily copy of the database, in a folder that is also kept somewhere else.
+# A daily copy of the database, encrypted, in a folder that is also kept
+# somewhere else.
 # See docs/decisions/0021-daily-backups.md
 class Backup
   class Failed < StandardError; end
 
   DAYS = 14
   MONTHS = 12
-  NAME = /\Alifeboard-(\d{4}-\d{2}-\d{2})\.sqlite3\.gz\z/
+  NAME = /\Alifeboard-(\d{4}-\d{2}-\d{2})\.sqlite3\.gz\.sealed\z/
 
   def self.folder = Rails.configuration.x.backup_path
 
-  def initialize(database: ActiveRecord::Base.connection_db_config.database, folder: self.class.folder)
+  def initialize(database: ActiveRecord::Base.connection_db_config.database, folder: self.class.folder,
+                 key: Rails.configuration.x.backup_key)
     @database = database.to_s
+    @key = key
     @folder = Pathname(folder)
   end
 
@@ -21,7 +24,7 @@ class Backup
       copy = File.join(dir, "copy.sqlite3")
       copy_database_to(copy)
       check(copy)
-      compress(copy, @folder.join("lifeboard-#{today.iso8601}.sqlite3.gz"))
+      save(File.binread(copy), @folder.join("lifeboard-#{today.iso8601}.sqlite3.gz.sealed"))
     end
     delete_old
   end
@@ -38,14 +41,12 @@ class Backup
     end
 
     # Under another name until it is complete, so half a backup never looks like
-    # a good one.
-    def compress(from, to)
+    # a good one. Nothing readable is ever written to the folder.
+    def save(content, to)
       @folder.mkpath
       draft = to.sub_ext(".partial")
-      Zlib::GzipWriter.open(draft.to_s) { |gzip| File.open(from, "rb") { |file| IO.copy_stream(file, gzip) } }
-      File.chmod(0o600, draft)
-      written = Zlib::GzipReader.open(draft.to_s) { |gzip| Digest::SHA256.hexdigest(gzip.read) }
-      raise Failed, "The backup is different from the copy" unless written == Digest::SHA256.file(from).hexdigest
+      draft.binwrite(Lifeboard::Sealed.seal(Zlib.gzip(content), @key), perm: 0o600)
+      raise Failed, "The backup is different from the copy" unless Zlib.gunzip(Lifeboard::Sealed.open(draft.binread, @key)) == content
 
       draft.rename(to)
     ensure
