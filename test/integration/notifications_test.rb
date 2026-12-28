@@ -52,6 +52,22 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     assert_empty told
   end
 
+  test "a quiet message isn't told, and doesn't take the place of the answer" do
+    working true
+    write "Anotado"
+    working false
+    write "Skill atualizada", quiet: true
+    assert_equal [ "Anotado" ], told
+    write "Skill atualizada de novo", quiet: true
+    assert_empty told
+  end
+
+  test "who saw a quiet message saw the answer above it" do
+    write "Anotado"
+    read write("Skill atualizada", quiet: true)
+    assert_empty told
+  end
+
   test "a turn that ends in a question isn't told twice" do
     working true
     ask "Posso publicar?"

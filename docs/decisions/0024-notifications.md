@@ -1,6 +1,6 @@
 # 0024. Notify about the conversations, with standard web push
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 
 ## Context
@@ -26,6 +26,10 @@ notification for each would be noise.
     the plugin says that the assistant is waiting for him;
   - the end of a turn, with its last message;
   - a message in a channel where the assistant isn't working, such as a reminder.
+- A message can be quiet: it is in the conversation, but never notifies or takes the place
+  of the answer. The plugin asks for it in what the assistant says about its own skills and
+  memory after an answer. It recognizes them by the text that Hermes has for them, because
+  they have no mark of their own.
 - Each channel keeps `settled_message_id`: the last message that he saw to the end or
   was told about. Nothing up to it is told again. That one number avoids repeated
   notifications, old ones after a restart, and old ones on the first subscription.
@@ -52,6 +56,7 @@ notification for each would be noise.
 | `push_keys` | `pem` | one row, encrypted |
 | `push_subscriptions` | `endpoint_digest`, `endpoint`, `p256dh`, `auth` | one row for each device, all encrypted but the digest |
 | `channels` | `notifies`, `settled_message_id` | `true`, `412` |
+| `messages` | `quiet` | `false` |
 
 Rejected:
 
@@ -74,6 +79,8 @@ Rejected:
   notified.
 - A reminder that arrives in the middle of a turn is only told with the end of it, and
   the notification has the last message.
+- If Hermes changes how it writes about its own skills, those messages notify again. The
+  test of the plugin compares them with the version installed.
 - If a notification is lost, the message is still in the conversation, marked as unread.
 - If the root key is lost, the key pair and the devices can't be read. Empty
   `push_keys` and `push_subscriptions`, and turn notifications on again in each device.

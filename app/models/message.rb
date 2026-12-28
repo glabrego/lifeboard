@@ -17,6 +17,7 @@ class Message < ApplicationRecord
 
   scope :for_devices, -> { includes(question: :options) }
   scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
+  scope :worth_telling, -> { ended.where(quiet: false) }
   scope :waiting, -> { where(state: "waiting").order(:id) }
 
   def ask(key:, options:)

@@ -28,4 +28,4 @@ for how these records work.
 | [0021](0021-daily-backups.md) | Copy the database every day to a synced folder | Accepted |
 | [0022](0022-weather-forecast.md) | Show the weather for the next hours | Accepted |
 | [0023](0023-conversations-in-lifeboard.md) | Keep the conversations in Lifeboard, as a platform of the assistant | Accepted |
-| [0024](0024-notifications.md) | Notify about the conversations, with standard web push | Proposed |
+| [0024](0024-notifications.md) | Notify about the conversations, with standard web push | Accepted |
