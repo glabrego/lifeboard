@@ -3,6 +3,7 @@
   import { clock } from "../lib/conversations"
   import type { Message } from "../lib/db"
   import { lifeboard } from "../lib/lifeboard.svelte"
+  import Attachments from "./Attachments.svelte"
   import EntryText from "./EntryText.svelte"
 
   let { message }: { message: Message } = $props()
@@ -28,9 +29,12 @@
 
 <li id="message-{message.id}" class={[ "bubble", message.author ]}>
   <span class="visually-hidden">{message.author === "owner" ? "Você" : "Dobby"}:</span>
-  <div class="text">
-    {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} />{/if}
-  </div>
+  {#if message.attachments.length}<Attachments attachments={message.attachments} offered={message.author === "assistant"} />{/if}
+  {#if message.text || !message.attachments.length}
+    <div class="text">
+      {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} />{/if}
+    </div>
+  {/if}
   {#if question}
     <div class="choices">
       {#each question.options as option (option.id)}
