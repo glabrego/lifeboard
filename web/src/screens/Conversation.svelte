@@ -1,0 +1,156 @@
+<script lang="ts">
+  import { onMount, tick, untrack } from "svelte"
+  import { explain, send as request } from "../lib/api"
+  import { byDay, dayName, keepDraft, ordered, readDraft, unread } from "../lib/conversations"
+  import type { Channel } from "../lib/db"
+  import { lifeboard } from "../lib/lifeboard.svelte"
+  import Bubble from "../parts/Bubble.svelte"
+
+  let { channel }: { channel: Channel } = $props()
+
+  const PAGE = 60
+  const NEAR = 120
+  // The channel never changes while this screen is open.
+  const id = untrack(() => channel.id)
+  const all = $derived(ordered(lifeboard.messagesByChannel.get(id)))
+  const target = Number(location.hash.match(/^#message-(\d+)$/)?.[1])
+
+  let shown = $state(PAGE)
+  // Everything from the message that was searched for.
+  const first = $derived(target ? Math.min(all.findIndex((message) => message.id === target), all.length - shown) : all.length - shown)
+  const days = $derived(byDay(all.slice(Math.max(first, 0))))
+
+  const draft = readDraft(id)
+  let text = $state(draft.text)
+  let key = draft.key
+  let sending = $state(false)
+  let stopping = $state(false)
+  let problem = $state("")
+  let page: HTMLElement
+  let list: HTMLElement
+  let field: HTMLTextAreaElement
+  let atEnd = true
+
+  const online = $derived(!lifeboard.offline && lifeboard.copy?.assistant?.online !== false)
+  const ready = $derived(text.trim() !== "")
+
+  $effect(() => lifeboard.follow())
+
+  // On an iPhone the keyboard covers the page, and only this knows its size.
+  onMount(() => {
+    const view = window.visualViewport
+    const fit = () => {
+      const tabs = document.querySelector("nav")?.offsetHeight ?? 0
+      page.style.top = `${view?.offsetTop ?? 0}px`
+      page.style.height = `${Math.min(view?.height ?? innerHeight, innerHeight - tabs)}px`
+      if (atEnd) toEnd()
+    }
+    fit()
+    view?.addEventListener("resize", fit)
+    view?.addEventListener("scroll", fit)
+    window.addEventListener("resize", fit)
+    grow()
+    return () => {
+      view?.removeEventListener("resize", fit)
+      view?.removeEventListener("scroll", fit)
+      window.removeEventListener("resize", fit)
+    }
+  })
+
+  const toEnd = () => { list.scrollTop = list.scrollHeight }
+
+  // Follows the conversation, unless he is reading something above.
+  $effect(() => {
+    void all
+    void channel.working
+    if (untrack(() => atEnd) && !target) tick().then(toEnd)
+  })
+
+  // What is on the screen was seen.
+  $effect(() => {
+    if (unread(channel, all) && !document.hidden && !lifeboard.offline) lifeboard.change("PUT", `/api/v1/channels/${id}/reading`).catch(() => {})
+  })
+
+  function scrolled() { atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR }
+
+  function grow() {
+    field.style.height = "auto"
+    field.style.height = `${field.scrollHeight + 2}px`
+  }
+
+  function typed() {
+    keepDraft(id, { text, key })
+    grow()
+  }
+
+  async function showEarlier() {
+    const before = list.scrollHeight - list.scrollTop
+    shown += PAGE
+    await tick()
+    list.scrollTop = list.scrollHeight - before
+  }
+
+  async function send() {
+    if (!ready || sending || lifeboard.offline) return
+    sending = true
+    problem = ""
+    try {
+      await lifeboard.change("POST", `/api/v1/channels/${id}/messages`, { text, key })
+      text = ""
+      keepDraft(id, { text, key })
+      key = crypto.randomUUID()
+      atEnd = true
+      await tick()
+      grow()
+      toEnd()
+    } catch (error) {
+      problem = lifeboard.offline ? "Não foi enviada. Ela fica guardada aqui, e você pode tentar de novo." : explain(error)
+    } finally {
+      sending = false
+    }
+  }
+
+  async function stop() {
+    stopping = true
+    problem = ""
+    try { await request("POST", `/api/v1/channels/${id}/stop`) } catch (error) { problem = explain(error) } finally { stopping = false }
+  }
+
+  // With a real keyboard Enter sends. On a phone it starts a new line.
+  function pressed(event: KeyboardEvent) {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || !matchMedia("(hover: hover) and (pointer: fine)").matches) return
+    event.preventDefault()
+    send()
+  }
+</script>
+
+<div class="conversation" bind:this={page}>
+  <header>
+    <a class="back" href="/conversas">Conversas</a>
+    <h1>{channel.name}</h1>
+  </header>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div class="talk" bind:this={list} onscroll={scrolled} tabindex="0" role="log" aria-label="Mensagens">
+    {#if first > 0}<p class="earlier"><button onclick={showEarlier}>Mostrar anteriores</button></p>{/if}
+    {#each days as { date, messages } (date)}
+      <h2><span>{dayName(date, lifeboard.today)}</span></h2>
+      <ol>{#each messages as message (message.id)}<Bubble {message} />{/each}</ol>
+    {:else}
+      <p class="about">Nenhuma mensagem ainda. O que você escrever aqui chega ao Dobby.</p>
+    {/each}
+    {#if channel.working}<p class="working" role="status">Dobby está trabalhando<i></i></p>{/if}
+  </div>
+  <form onsubmit={(event) => { event.preventDefault(); send() }}>
+    {#if problem}<p class="problem" role="alert">{problem}</p>
+    {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois.</p>
+    {:else if !online}<p class="about">O Dobby está fora do ar. Ele recebe a mensagem quando voltar.</p>{/if}
+    <div>
+      <textarea bind:this={field} bind:value={text} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
+      {#if channel.working && !ready}
+        <button type="button" class="round" aria-label="Parar" disabled={stopping || lifeboard.offline} onclick={stop}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v8H8z" fill="currentColor" /></svg></button>
+      {:else}
+        <button class="round main" aria-label="Enviar" disabled={!ready || sending || lifeboard.offline}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
+      {/if}
+    </div>
+  </form>
+</div>

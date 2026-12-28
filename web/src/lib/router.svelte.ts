@@ -1,8 +1,8 @@
 import { flushSync } from "svelte"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "missing" }
-  | { screen: "coffee" | "workout" | "event", id: number }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "conversations" | "missing" }
+  | { screen: "coffee" | "workout" | "event" | "conversation", id: number }
   | { screen: "day", date: string }
 
 export function match(path: string): Route {
@@ -10,14 +10,15 @@ export function match(path: string): Route {
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/treinos") return { screen: "workouts" }
   if (path === "/tarefas") return { screen: "tasks" }
+  if (path === "/conversas") return { screen: "conversations" }
   if (path === "/busca") return { screen: "search" }
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
   if (day) return { screen: "day", date: day[1]! }
   const event = path.match(/^\/compromissos\/(\d+)$/)
   if (event) return { screen: "event", id: Number(event[1]) }
-  const item = path.match(/^\/(cafes|treinos)\/(\d+)$/)
-  return item ? { screen: item[1] === "cafes" ? "coffee" : "workout", id: Number(item[2]) } : { screen: "missing" }
+  const item = path.match(/^\/(cafes|treinos|conversas)\/(\d+)$/)
+  return item ? { screen: ({ cafes: "coffee", treinos: "workout", conversas: "conversation" } as const)[item[1] as "cafes" | "treinos" | "conversas"], id: Number(item[2]) } : { screen: "missing" }
 }
 
 // Which way the screen moves: into something, or a later day, comes from the

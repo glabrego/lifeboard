@@ -13,7 +13,7 @@ for how these records work.
 | [0006](0006-secrets-and-personal-data.md) | Keep secrets and personal data out of the repository | Accepted |
 | [0007](0007-vault-as-source-of-truth.md) | Keep the Obsidian vault as the source of truth | Accepted |
 | [0008](0008-agent-assisted-ingestion.md) | Ingest free text through an API, with an agent as interpreter | Accepted |
-| [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Accepted |
+| [0009](0009-chat-with-the-assistant.md) | Chat with the assistant inside Lifeboard | Superseded by [0023](0023-conversations-in-lifeboard.md) |
 | [0010](0010-offline-reading.md) | Read Lifeboard offline | Accepted |
 | [0011](0011-data-on-the-device.md) | Keep the data on the device, with Rails as an API | Accepted |
 | [0012](0012-svelte-front-end.md) | Build the front end with Svelte | Accepted |
@@ -27,3 +27,4 @@ for how these records work.
 | [0020](0020-calendars-from-google.md) | Show and edit events from Google Calendar | Accepted |
 | [0021](0021-daily-backups.md) | Copy the database every day to a synced folder | Accepted |
 | [0022](0022-weather-forecast.md) | Show the weather for the next hours | Accepted |
+| [0023](0023-conversations-in-lifeboard.md) | Keep the conversations in Lifeboard, as a platform of the assistant | Accepted |

@@ -10,7 +10,15 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
+  create_table "assistant_accesses", force: :cascade do |t|
+    t.string "token_digest", null: false
+    t.datetime "seen_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_assistant_accesses_on_token_digest", unique: true
+  end
+
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -52,6 +60,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
     t.integer "record_id", null: false
     t.boolean "deleted", default: false, null: false
     t.index ["record_type", "record_id"], name: "index_changes_on_record_type_and_record_id", unique: true
+  end
+
+  create_table "channels", force: :cascade do |t|
+    t.string "key", null: false
+    t.string "name", null: false
+    t.integer "position", null: false
+    t.datetime "read_at"
+    t.boolean "working", default: false, null: false
+    t.datetime "stop_requested_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["key"], name: "index_channels_on_key", unique: true
   end
 
   create_table "cities", force: :cascade do |t|
@@ -193,6 +213,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
     t.index ["name"], name: "index_log_entry_tags_on_name"
   end
 
+  create_table "messages", force: :cascade do |t|
+    t.integer "channel_id", null: false
+    t.string "author", null: false
+    t.text "text", null: false
+    t.string "state", null: false
+    t.datetime "sent_at", null: false
+    t.string "device_key"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel_id", "sent_at"], name: "index_messages_on_channel_id_and_sent_at"
+    t.index ["device_key"], name: "index_messages_on_device_key", unique: true
+    t.index ["state"], name: "index_messages_on_state"
+  end
+
   create_table "notes", force: :cascade do |t|
     t.string "path", null: false
     t.string "digest", null: false
@@ -212,6 +246,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
     t.datetime "updated_at", null: false
     t.index ["area_id"], name: "index_projects_on_area_id"
     t.index ["note_id"], name: "index_projects_on_note_id", unique: true
+  end
+
+  create_table "question_options", force: :cascade do |t|
+    t.integer "question_id", null: false
+    t.integer "position", null: false
+    t.string "label", null: false
+    t.string "value", null: false
+    t.string "style"
+    t.boolean "chosen", default: false, null: false
+    t.index ["question_id", "position"], name: "index_question_options_on_question_id_and_position", unique: true
+  end
+
+  create_table "questions", force: :cascade do |t|
+    t.integer "message_id", null: false
+    t.string "key", null: false
+    t.datetime "answered_at"
+    t.datetime "delivered_at"
+    t.datetime "closed_at"
+    t.index ["key"], name: "index_questions_on_key", unique: true
+    t.index ["message_id"], name: "index_questions_on_message_id", unique: true
   end
 
   create_table "readings", force: :cascade do |t|
@@ -276,8 +330,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
   add_foreign_key "log_cards", "log_entries"
   add_foreign_key "log_entries", "days"
   add_foreign_key "log_entry_tags", "log_entries"
+  add_foreign_key "messages", "channels"
   add_foreign_key "projects", "notes"
   add_foreign_key "projects", "projects", column: "area_id"
+  add_foreign_key "question_options", "questions"
+  add_foreign_key "questions", "messages"
   add_foreign_key "readings", "log_entries"
   add_foreign_key "tasks", "projects"
   add_foreign_key "workouts", "log_entries"

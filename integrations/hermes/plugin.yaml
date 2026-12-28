@@ -1,0 +1,18 @@
+name: lifeboard
+label: Lifeboard
+kind: platform
+version: 1.0.0
+description: The conversations inside Lifeboard, as a messaging platform of Hermes.
+author: Guilherme Labrego
+requires_env:
+  - name: LIFEBOARD_CHAT_TOKEN
+    description: "Key made by bin/rails chat:access"
+    prompt: "Lifeboard key"
+    password: true
+optional_env:
+  - name: LIFEBOARD_CHAT_ALLOWED_USERS
+    description: "Always owner: Lifeboard only takes messages from its owner"
+    password: false
+  - name: LIFEBOARD_CHAT_HOME_CHANNEL
+    description: "Key of the channel for scheduled messages"
+    password: false

@@ -78,7 +78,7 @@ for (const browserType of [ chromium, webkit ]) {
       // the keyboard.
       await settled()
       assert.equal(await page.evaluate(() => {
-        document.querySelector(".to-search").click()
+        document.querySelector(".to-search[href='/busca']").click()
         return document.activeElement.type
       }), "search")
       await page.getByText("Procura em").waitFor()

@@ -1,4 +1,5 @@
-threads_count = ENV.fetch("RAILS_MAX_THREADS", 3)
+# Open conversations and the assistant hold a request while they wait for news.
+threads_count = ENV.fetch("RAILS_MAX_THREADS", 12)
 threads threads_count, threads_count
 
 # Only the local interface: Tailscale Serve is what other devices reach.
@@ -14,3 +15,6 @@ if ENV["SOLID_QUEUE_IN_PUMA"]
 end
 
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
+
+# In seconds. Requests that only wait for news don't hold a restart.
+force_shutdown_after 3

@@ -131,6 +131,22 @@ export interface EventEdit {
   note: string | null
 }
 
+// A conversation with the assistant.
+export interface Channel { id: number, name: string, position: number, read_at: string | null, working: boolean }
+
+export interface Message {
+  id: number
+  channel_id: number
+  author: "owner" | "assistant"
+  text: string
+  state: "waiting" | "delivered" | "writing" | "done"
+  sent_at: string
+  question: Question | null
+}
+
+// Buttons under a message. It closes when answered or not needed anymore.
+export interface Question { id: number, open: boolean, options: { id: number, label: string, style: string | null, chosen: boolean }[] }
+
 // How far this device's copy goes.
 export interface Copy {
   key: "copy"
@@ -144,12 +160,14 @@ export interface Copy {
   google: { read_at: string | null, failing: boolean }
   // Null without a city, and missing in older copies.
   forecast?: Forecast | null
+  // Missing in older copies.
+  assistant?: { online: boolean }
   // Null when no folder was chosen for it, and missing in older copies.
   backup?: { read_at: string | null, failing: boolean } | null
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 5
+export const SCHEMA = 6
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -161,6 +179,8 @@ export type Database = Dexie & {
   calendars: EntityTable<Calendar, "id">
   events: EntityTable<CalendarEvent, "id">
   event_edits: EntityTable<EventEdit, "id">
+  channels: EntityTable<Channel, "id">
+  messages: EntityTable<Message, "id">
   state: EntityTable<Copy, "key">
 }
 
@@ -170,6 +190,7 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(2).stores({ days: "id", entries: "id" })
   db.version(3).stores({ projects: "id", tasks: "id" })
   db.version(4).stores({ calendars: "id", events: "id", event_edits: "id" })
+  db.version(5).stores({ channels: "id", messages: "id" })
   return db
 }
 

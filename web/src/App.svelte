@@ -7,6 +7,8 @@
   import DayLog from "./parts/DayLog.svelte"
   import Coffee from "./screens/Coffee.svelte"
   import Coffees from "./screens/Coffees.svelte"
+  import Conversation from "./screens/Conversation.svelte"
+  import Conversations from "./screens/Conversations.svelte"
   import Device from "./screens/Device.svelte"
   import Event from "./screens/Event.svelte"
   import Home from "./screens/Home.svelte"
@@ -20,7 +22,7 @@
     { path: "/tarefas", name: "Tarefas", icon: "M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M11.5 6.5H20M11.5 13H20M11.5 19.5H20" },
     { path: "/cafes", name: "Cafés", icon: "M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3" },
     { path: "/treinos", name: "Treinos", icon: "M7 6v12M17 6v12M4 9v6M20 9v6M7 12h10" },
-    { path: "/aparelho", name: "Aparelho", icon: "M7 3h10v18H7zM11 18h2" }
+    { path: "/conversas", name: "Conversas", icon: "M4 5h16v11H10l-4 4v-4H4z" }
   ]
 
   const route = $derived(router.route)
@@ -36,12 +38,14 @@
   const coffee = $derived(route.screen === "coffee" ? lifeboard.coffeesById.get(route.id) : undefined)
   const workout = $derived(route.screen === "workout" ? lifeboard.workouts.find(({ id }) => id === route.id) : undefined)
   const event = $derived(route.screen === "event" ? lifeboard.events.find(({ id }) => id === route.id) : undefined)
+  const channel = $derived(route.screen === "conversation" ? lifeboard.channels.find(({ id }) => id === route.id) : undefined)
   const title = $derived.by(() => {
     if (coffee) return fullName(coffee)
     if (workout) return workout.title
     if (event) return event.title
+    if (channel) return channel.name
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", conversations: "Conversas", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
   })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
@@ -49,7 +53,8 @@
 <svelte:head><title>{title ? `${title} · Lifeboard` : "Lifeboard"}</title></svelte:head>
 
 <main>
-  {#if lifeboard.copy && !lifeboard.left && route.screen !== "search"}
+  {#if lifeboard.copy && !lifeboard.left && route.screen !== "search" && !channel}
+    <a class="to-search" href="/aparelho" aria-label="Aparelho" aria-current={route.screen === "device" ? "page" : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg></a>
     <a class="to-search" href="/busca" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg></a>
   {/if}
   {#if lifeboard.offline && lifeboard.copy}
@@ -90,6 +95,10 @@
     <Workouts />
   {:else if workout}
     {#key workout.id}<Workout logged={workout} />{/key}
+  {:else if route.screen === "conversations"}
+    <Conversations />
+  {:else if channel}
+    {#key channel.id}<Conversation {channel} />{/key}
   {:else if event}
     {#key event.id}<Event {event} />{/key}
   {:else}
@@ -97,7 +106,7 @@
     <p><a href="/">Ir para o início</a></p>
   {/if}
 
-  {#if age}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
+  {#if age && !channel}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
 </main>
 
 <nav aria-label="Principal">

@@ -1,6 +1,7 @@
 default: &default
   adapter: sqlite3
-  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # The threads of the server and the ones that run jobs.
+  max_connections: 20
   timeout: 5000
 
 development:

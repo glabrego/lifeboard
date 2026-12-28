@@ -3,10 +3,11 @@
 class ChangeFeed
   # Raise it when the shape of the data changes, together with SCHEMA in
   # web/src/lib/db.ts. Devices then get the new front end and start over.
-  SCHEMA = 5
+  SCHEMA = 6
   COLLECTIONS = {
     days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task,
-    calendars: Calendar, events: Event, event_edits: EventEdit
+    calendars: Calendar, events: Event, event_edits: EventEdit,
+    channels: Channel, messages: Message
   }.freeze
 
   def initialize(epoch: nil, since: 0, limit: 2000)
@@ -29,6 +30,7 @@ class ChangeFeed
         },
         google: Source.google.then { |google| { read_at: google.read_at&.iso8601, failing: google.failing? } },
         forecast: Forecast.to_device,
+        assistant: { online: AssistantAccess.online? },
         backup: (Source.backup.then { |backup| { read_at: backup.read_at&.iso8601, failing: backup.failing? } } if Backup.folder)
       }
     end
