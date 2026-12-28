@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { Attachment, Calendar, Card, Entry, Message } from "../src/lib/db"
+import type { Attachment, Calendar, Card, Channel, Entry, Message } from "../src/lib/db"
 import { withEdits } from "../src/lib/events"
 import type { LogDay } from "../src/lib/log"
 import { countByType, eventItems, excerpt, find, fold, index, logItems, messageItems, taskItems, words, type Item } from "../src/lib/search"
@@ -42,6 +42,17 @@ test("searches the text as it is shown, without Markdown", () => {
   expect(items[0]!.texts).toEqual([ "Com o Fulano na padaria, mapa: ls -la echo oi" ])
   expect([ "fulano padaria", "ls -la", "echo" ].map((query) => search(items, query))).toEqual([ [ 0 ], [ 0 ], [ 0 ] ])
   expect([ "tal", "example", "[[", "bash", "**" ].flatMap((query) => search(items, query))).toEqual([])
+})
+
+test("doesn't find what is covered, nor shows it", () => {
+  const message = (id: number, text: string, state: Message["state"] = "done") => ({ id, channel_id: 1, author: "assistant", text, state, sent_at: `${TODAY}T12:00:00.000Z`, attachments: [] as Attachment[] }) as Message
+  const items = [
+    ...messageItems([ message(1, "Quem é? ||Sirius||"), message(2, "Quem é? ||Sirius", "writing") ], [ { id: 1, name: "Notas" } as Channel ], TODAY),
+    ...taskItems([ task(3, "Quem é? ||Sirius|| #casa") ], TODAY, "vault"), ...logItems([ day(TODAY, entry(4, "Quem é? ||Sirius||")) ], TODAY)
+  ]
+  expect(items.map(({ texts }) => texts)).toEqual(Array(4).fill([ "Quem é? ▒▒▒" ]))
+  expect(search(items, "sirius")).toEqual([])
+  expect(search(items, "quem")).toHaveLength(4)
 })
 
 test("searches the cards and tags of an entry", () => {

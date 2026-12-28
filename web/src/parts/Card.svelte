@@ -2,14 +2,15 @@
   import type { Card } from "../lib/db"
   import { imageUrl } from "../lib/images"
   import { pictures } from "../lib/log"
-  import { parseInline } from "../lib/markdown"
+  import { parseInline, plain } from "../lib/markdown"
   import Text from "./Text.svelte"
 
   // Without its title, a card is always open.
   let { card, untitled = false }: { card: Card, untitled?: boolean } = $props()
 
   const shown = $derived(pictures(card))
-  const alt = $derived(card.kind === "photo" ? card.title : `Mapa: ${card.title}`)
+  const title = $derived(plain(parseInline(card.title)))
+  const alt = $derived(card.kind === "photo" ? title : `Mapa: ${title}`)
 </script>
 
 {#snippet images()}

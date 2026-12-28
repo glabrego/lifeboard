@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, expect, test } from "vitest"
 import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, said, unread, when } from "../src/lib/conversations"
 import type { Attachment, Channel, Message } from "../src/lib/db"
@@ -39,6 +40,13 @@ test("says what a message has when there are no words", () => {
   const attachments = [ { kind: "photo", name: "IMG_1.jpeg" } as Attachment ]
   expect(said(message(1, at(10, 8), { text: "", attachments }))).toBe("Foto")
   expect(said(message(1, at(10, 8), { text: "**Olha**", attachments }))).toBe("Olha")
+})
+
+// The notifications are tested with the same ones, in preview_test.rb.
+test("never shows what is covered", () => {
+  const texts: [ string, string ][] = JSON.parse(readFileSync("test/fixtures/spoilers.json", "utf8"))
+  for (const [ text, line ] of texts) expect(oneLine(text), text).toBe(line)
+  expect(oneLine("Quem é? ||Sirius", true)).toBe("Quem é? ▒▒▒")
 })
 
 test("keeps the draft and its key until it is sent", () => {

@@ -32,7 +32,7 @@
   {#if message.attachments.length}<Attachments attachments={message.attachments} offered={message.author === "assistant"} />{/if}
   {#if message.text || !message.attachments.length}
     <div class="text">
-      {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} />{/if}
+      {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} growing={message.state === "writing"} />{/if}
     </div>
   {/if}
   {#if question}

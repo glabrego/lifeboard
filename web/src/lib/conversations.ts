@@ -28,13 +28,13 @@ export function dayName(date: string, today: string): string {
 }
 
 // The words of a message in one line, for the list and the search.
-export function oneLine(text: string): string {
-  return parseBlocks(text).map((block) =>
+export function oneLine(text: string, growing = false): string {
+  return parseBlocks(text, growing).map((block) =>
     "code" in block ? block.code : plain("item" in block ? block.item : "quote" in block ? block.quote : block.text)).join(" ").replace(/\s+/g, " ").trim()
 }
 
 // The same, or what it has when there are no words.
-export const said = ({ text, attachments }: Message) => oneLine(text) || describe(attachments)
+export const said = ({ text, state, attachments }: Message) => oneLine(text, state === "writing") || describe(attachments)
 
 export interface DayOfMessages { date: string, messages: Message[] }
 

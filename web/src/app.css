@@ -362,6 +362,15 @@ a.file:active { opacity: .55; }
 .turn { display: flex; align-items: center; gap: 1rem; font: .8125rem var(--mono); }
 .viewer .problem { margin: 0; color: #F4553F; }
 
+/* The same size covered or not, so nothing moves with the tap. */
+.spoiler { padding: .15em .45em; border-radius: 5px; background: var(--hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.spoiler:focus { outline: none; }
+.covered { background: repeating-linear-gradient(135deg, var(--soft) 0 4px, color-mix(in srgb, var(--soft) 80%, var(--ink)) 4px 8px); box-shadow: inset 0 0 0 1px var(--graphite); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.covered:focus-visible { outline: 2px solid var(--signal); }
+.covered:active { opacity: .55; }
+/* Out of the sight of screen readers, of copying and of the taps too. */
+.covered > span { visibility: hidden; }
+
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
