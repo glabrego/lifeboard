@@ -152,6 +152,9 @@ first.
 
 4. Restart the gateway of Hermes.
 
+Typing `/` in a conversation lists the commands and skills of Hermes. The plugin sends
+the list when it connects, and again when it changes.
+
 `integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
 
 ### Notifications

@@ -2,7 +2,7 @@ import { liveQuery } from "dexie"
 import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
-import { clearDatabase, db, type Brew, type Channel, type Coffee, type Copy, type Message } from "./db"
+import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, type Copy, type Message } from "./db"
 import { withEdits, type Appointment } from "./events"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
@@ -25,6 +25,7 @@ class Lifeboard {
   events = $state.raw<Appointment[]>([])
   channels = $state.raw<Channel[]>([])
   messages = $state.raw<Message[]>([])
+  commands = $state.raw<Command[]>([])
   copy = $state.raw<Copy>()
   today = $state(isoDate(new Date()))
   now = $state(Date.now())
@@ -80,6 +81,7 @@ class Lifeboard {
         this.channels = channels.sort((a, b) => a.position - b.position)
         this.messages = messages
       }),
+      this.#watch(() => db.commands.toArray(), (commands) => { this.commands = commands }),
       this.#watch(() => db.state.get("copy"), (copy) => { this.copy = copy })
     ])
 

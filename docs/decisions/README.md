@@ -29,3 +29,4 @@ for how these records work.
 | [0022](0022-weather-forecast.md) | Show the weather for the next hours | Accepted |
 | [0023](0023-conversations-in-lifeboard.md) | Keep the conversations in Lifeboard, as a platform of the assistant | Accepted |
 | [0024](0024-notifications.md) | Notify about the conversations, with standard web push | Accepted |
+| [0025](0025-command-autocomplete.md) | Offer the commands of the assistant while he types | Accepted |

@@ -1,8 +1,9 @@
 """Lifeboard as a messaging platform of Hermes.
 
 Hermes asks Lifeboard for news on the local interface and writes the answers
-there. Lifeboard never calls Hermes and works without it. See
-docs/decisions/0023-conversations-in-lifeboard.md
+there, and also the list of its commands. Lifeboard never calls Hermes and works
+without it. See docs/decisions/0023-conversations-in-lifeboard.md and
+0025-command-autocomplete.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
 (the address in LIFEBOARD_HOSTS) and ``channel_prompts`` (by channel key).
@@ -10,6 +11,7 @@ config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host`
 
 import asyncio
 import logging
+import re
 from pathlib import Path
 
 import httpx
@@ -29,11 +31,50 @@ CURSOR = " \u2589"
 OTHER = "other"
 # How Hermes marks the choice it prefers. Here it is the main button.
 RECOMMENDED = " (Recommended)"
+# Seconds between looks at the list of commands, because he creates skills often.
+LOOK_AGAIN = 180
+# Hermes offers these to every platform, but one does nothing and the other is only for Telegram.
+NOT_HERE = ("start", "topic")
+# What Lifeboard accepts. Hermes can't be asked for a name with a space or a "/" either.
+COMMAND_NAME = re.compile(r"[^\s/@]{1,100}")
+LONGEST_DESCRIPTION = 500
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
     "Files and images can't be shown there yet."
 )
+
+
+def available_commands():
+    """What can be typed here, in the way Hermes looks for it: its own commands, the ones of plugins,
+    bundles of skills, and skills. The first with a name keeps it.
+
+    The only place that uses private parts of Hermes, which an update can change. It reads files."""
+    from hermes_cli.commands import _iter_plugin_command_entries, is_command_on_input, normalize_command_name
+    from hermes_cli.commands_platforms import _gateway_available_commands, _gateway_bundles, _iter_gateway_skills
+    commands, taken = [], set(NOT_HERE)
+
+    def offer(name, kind, description, hint="", aliases=()):
+        if normalize_command_name(name) in taken or not COMMAND_NAME.fullmatch(name):
+            return
+        taken.update(map(normalize_command_name, (name, *aliases)))
+        commands.append({"name": name, "kind": kind, "description": one_line(description), "hint": one_line(hint), "aliases": sorted(aliases)})
+
+    for command in _gateway_available_commands():
+        offer(command.name, "command", command.describe(), command.args_hint, command.aliases)
+    for name, description, hint in _iter_plugin_command_entries():
+        offer(name, "command", description, hint)
+    for key, skill, *_ in [*_gateway_bundles(), *_iter_gateway_skills(NAME)]:
+        name = key.lstrip("/")
+        # Hermes would answer these itself.
+        if not is_command_on_input(name):
+            offer(name, "skill", skill.get("description"))
+    return commands
+
+
+def one_line(text):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= LONGEST_DESCRIPTION else text[:LONGEST_DESCRIPTION - 1] + "\u2026"
 
 
 class LifeboardTransport:
@@ -48,6 +89,10 @@ class LifeboardTransport:
             base_url=str(extra.get("url") or "http://127.0.0.1:3400"), headers=headers, timeout=httpx.Timeout(10, read=WAIT + 15), trust_env=False)
         self.names = {}
         self.listener = None
+        self.teller = None
+        # The list of commands that Lifeboard has, and when to look at it before the time.
+        self.told = None
+        self.connected = asyncio.Event()
         self.taken = set()
         self.working = set()
         # Questions on the screen: key -> (channel, what to do with the answer).
@@ -56,12 +101,14 @@ class LifeboardTransport:
     async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None):
         await self._start_over()
         self.listener = asyncio.create_task(self._listen(dispatch, report_failure, report_status))
+        self.teller = asyncio.create_task(self._tell_commands())
         return True
 
     async def disconnect(self):
-        if self.listener:
-            self.listener.cancel()
-            await asyncio.gather(self.listener, return_exceptions=True)
+        tasks = [task for task in (self.listener, self.teller) if task]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await self.client.aclose()
 
     async def get_chat_info(self, chat_id):
@@ -122,6 +169,38 @@ class LifeboardTransport:
         answer = await self._request("POST", "/api/v1/assistant/inbox")
         self.names = {channel["key"]: channel["name"] for channel in answer.json()["channels"]}
         self.working.clear()
+        # It may be another Lifeboard, or a newer one.
+        self.told = None
+        self.connected.set()
+
+    async def _tell_commands(self):
+        """Keeps the list of commands in Lifeboard up to date. Apart from everything else, because the
+        conversations work without it."""
+        failing = False
+        while True:
+            self.connected.clear()
+            try:
+                commands = await asyncio.to_thread(available_commands)
+                if commands != self.told:
+                    await self._send_commands(commands)
+                    self.told = commands
+                failing = False
+            except Exception as error:
+                if not failing:
+                    logger.warning("[lifeboard] The list of commands wasn't updated (%s: %s)", type(error).__name__, error)
+                failing = True
+            try:
+                await asyncio.wait_for(self.connected.wait(), LOOK_AGAIN)
+            except TimeoutError:
+                pass
+
+    async def _send_commands(self, commands):
+        try:
+            await self._request("PUT", "/api/v1/assistant/commands", json={"commands": commands})
+        except httpx.HTTPStatusError as error:
+            # An older Lifeboard doesn't have where to put them.
+            if error.response.status_code != 404:
+                raise
 
     async def _listen(self, dispatch, report_failure, report_status):
         failures = 0

@@ -5,6 +5,7 @@
   import type { Channel } from "../lib/db"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import Bubble from "../parts/Bubble.svelte"
+  import CommandList from "../parts/CommandList.svelte"
 
   let { channel }: { channel: Channel } = $props()
 
@@ -28,7 +29,8 @@
   let problem = $state("")
   let page: HTMLElement
   let list: HTMLElement
-  let field: HTMLTextAreaElement
+  let field: HTMLTextAreaElement = $state()!
+  let commands: CommandList
   let atEnd = true
 
   const online = $derived(!lifeboard.offline && lifeboard.copy?.assistant?.online !== false)
@@ -93,6 +95,15 @@
     grow()
   }
 
+  // The focus comes first, while an iPhone still takes it as part of the tap.
+  async function write(whole: string, cursor: number) {
+    text = whole
+    field.focus()
+    await tick()
+    field.setSelectionRange(cursor, cursor)
+    typed()
+  }
+
   async function showEarlier() {
     const before = list.scrollHeight - list.scrollTop
     shown += PAGE
@@ -128,6 +139,7 @@
 
   // With a real keyboard Enter sends. On a phone it starts a new line.
   function pressed(event: KeyboardEvent) {
+    if (commands.pressed(event)) return
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || !matchMedia("(hover: hover) and (pointer: fine)").matches) return
     event.preventDefault()
     send()
@@ -155,6 +167,7 @@
     {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois.</p>
     {:else if !online}<p class="about">O Dobby está fora do ar. Ele recebe a mensagem quando voltar.</p>{/if}
     <div>
+      <CommandList bind:this={commands} {field} {text} {write} />
       <textarea bind:this={field} bind:value={text} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
       {#if channel.working && !ready}
         <button type="button" class="round" aria-label="Parar" disabled={stopping || lifeboard.offline} onclick={stop}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v8H8z" fill="currentColor" /></svg></button>

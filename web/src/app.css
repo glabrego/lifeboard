@@ -261,8 +261,8 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .channels p { color: var(--graphite); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .channels b { justify-self: end; min-width: 1.35rem; padding: 0 .35rem; border-radius: 99px; background: var(--signal); color: var(--paper); font: 500 .8125rem/1.35rem var(--mono); text-align: center; }
 
-/* Fills what the tabs and the keyboard leave, and only the messages scroll. */
-.conversation { position: fixed; inset: 0 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-width: 46rem; margin: 0 auto; padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); background: var(--paper); }
+/* Fills what the tabs and the keyboard leave, and only the messages scroll. The list of commands is measured by it. */
+.conversation { position: fixed; container-type: size; inset: 0 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-width: 46rem; margin: 0 auto; padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); background: var(--paper); }
 .conversation header { padding-bottom: .75rem; border-bottom: 1px solid var(--hair); }
 .conversation .back { margin: .25rem 0 0; }
 .conversation h1 { margin: 0; font-size: 1.9rem; }
@@ -295,11 +295,21 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 @keyframes working { to { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .working i { animation: none; } }
 .conversation form { padding: .6rem 0; border-top: 1px solid var(--hair); }
-.conversation form > div { display: flex; align-items: flex-end; gap: .5rem; }
+.conversation form > div { position: relative; display: flex; align-items: flex-end; gap: .5rem; }
 .conversation form .about, .conversation form .problem { margin: 0 0 .5rem; font-size: .875rem; }
 .conversation textarea { flex: 1; min-width: 0; min-height: 2.75rem; max-height: 9rem; padding: .6rem .95rem; border: 1px solid var(--soft); border-radius: 22px; background: none; color: inherit; font: 1rem/1.45 var(--sans); resize: none; }
 .conversation textarea:focus { outline: 1px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
 .conversation textarea::placeholder { color: var(--graphite); opacity: 1; }
+.suggestions { position: absolute; z-index: 1; inset: auto 0 calc(100% + 1rem); max-height: 40cqh; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--soft); border-radius: 12px; background: var(--paper); }
+/* An iPhone only taps what looks like it can be tapped. */
+.suggestions li { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto; align-content: center; align-items: baseline; column-gap: .6rem; min-height: 2.75rem; padding: .5rem .85rem; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.suggestions li + li { border-top: 1px solid var(--hair); }
+.suggestions li[aria-selected="true"] { background: var(--hair); }
+.suggestions li:active { opacity: .55; }
+.suggestions strong { font: 500 .9375rem var(--mono); }
+.suggestions em { grid-column: 3; font: normal .75rem var(--mono); color: var(--graphite); }
+.suggestions p { grid-column: 1 / -1; font-size: .875rem; color: var(--graphite); }
+.suggestions strong, .suggestions small, .suggestions p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .round { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
 .round svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 

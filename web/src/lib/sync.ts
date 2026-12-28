@@ -1,6 +1,6 @@
 import type { Table } from "dexie"
 import {
-  SCHEMA, type Brew, type Calendar, type CalendarEvent, type Channel, type Coffee, type Database, type Day, type Entry, type EventEdit, type Message, type Project, type Task
+  SCHEMA, type Brew, type Calendar, type CalendarEvent, type Channel, type Coffee, type Command, type Database, type Day, type Entry, type EventEdit, type Message, type Project, type Task
 } from "./db"
 import type { Forecast } from "./weather"
 
@@ -16,7 +16,7 @@ export interface Changes {
     days: Collection<Day>, entries: Collection<Entry>, coffees: Collection<Coffee>, brews: Collection<Brew>
     projects: Collection<Project>, tasks: Collection<Task>
     calendars: Collection<Calendar>, events: Collection<CalendarEvent>, event_edits: Collection<EventEdit>
-    channels: Collection<Channel>, messages: Collection<Message>
+    channels: Collection<Channel>, messages: Collection<Message>, commands: Collection<Command>
   }
   source: { read_at: string | null, failing: boolean, vault: string }
   google: { read_at: string | null, failing: boolean }

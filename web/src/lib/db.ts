@@ -147,6 +147,10 @@ export interface Message {
 // Buttons under a message. It closes when answered or not needed anymore.
 export interface Question { id: number, open: boolean, options: { id: number, label: string, style: string | null, chosen: boolean }[] }
 
+// What the assistant does when a message starts with "/" and one of these names. The
+// hint is what can come after it, such as "[name]". See commands.ts.
+export interface Command { id: number, name: string, kind: "command" | "skill", description: string, hint: string, aliases: string[] }
+
 // How far this device's copy goes.
 export interface Copy {
   key: "copy"
@@ -167,7 +171,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 6
+export const SCHEMA = 7
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -181,6 +185,7 @@ export type Database = Dexie & {
   event_edits: EntityTable<EventEdit, "id">
   channels: EntityTable<Channel, "id">
   messages: EntityTable<Message, "id">
+  commands: EntityTable<Command, "id">
   state: EntityTable<Copy, "key">
 }
 
@@ -191,6 +196,7 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(3).stores({ projects: "id", tasks: "id" })
   db.version(4).stores({ calendars: "id", events: "id", event_edits: "id" })
   db.version(5).stores({ channels: "id", messages: "id" })
+  db.version(6).stores({ commands: "id" })
   return db
 }
 
