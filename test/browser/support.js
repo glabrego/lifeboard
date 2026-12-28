@@ -6,6 +6,10 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+// The same as the server's. Otherwise, for some hours of the day, the browser
+// and the server wouldn't agree on what "today" is.
+process.env.TZ = "America/Sao_Paulo"
+
 export const PORT = Number(process.env.LIFEBOARD_TEST_PORT ?? 3499)
 export const URL = `http://localhost:${PORT}`
 // Contexts that change things need it: newContext({ extraHTTPHeaders: OWNER }).
