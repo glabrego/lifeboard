@@ -6,6 +6,8 @@ import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, 
 import { withEdits, type Appointment } from "./events"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
+import { notifications } from "./notifications.svelte"
+import { router } from "./router.svelte"
 import { Outdated, sync } from "./sync"
 import { withProjects, type ProjectTask } from "./tasks"
 import { workouts } from "./workouts"
@@ -171,6 +173,8 @@ class Lifeboard {
   }
 
   async #clear() {
+    // Without waiting, because it needs the network and the rest doesn't.
+    notifications.turnOff().catch(() => {})
     await globalThis.caches?.delete(IMAGES)
     this.#imagesOf = undefined
     this.images = undefined
@@ -238,7 +242,14 @@ class Lifeboard {
 
     const updating = navigator.serviceWorker.controller !== null
     navigator.serviceWorker.addEventListener("controllerchange", () => { this.#newVersion ||= updating })
+    // From a tap on a notification. The screen may already be giving its place to
+    // a new version, which then has to open there.
+    navigator.serviceWorker.addEventListener("message", ({ data }) => {
+      if (this.#newVersion) location.assign(data.open)
+      else router.go(data.open)
+    })
     await navigator.serviceWorker.register("/sw.js").catch(() => {})
+    if (notifications.on) await notifications.load().catch(() => {})
   }
 
   async #update() {

@@ -16,6 +16,7 @@ class Message < ApplicationRecord
   validates :text, presence: true, if: -> { author == "owner" }
 
   scope :for_devices, -> { includes(question: :options) }
+  scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
   scope :waiting, -> { where(state: "waiting").order(:id) }
 
   def ask(key:, options:)
@@ -27,6 +28,8 @@ class Message < ApplicationRecord
       Change.record(self)
     end
   end
+
+  def to_notification = { title: channel.name, body: Preview.of(text), path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
   def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device }
 end

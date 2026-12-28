@@ -128,6 +128,8 @@ class LifeboardTransport:
             options.append({"label": "Outra resposta", "value": OTHER})
         elif isinstance(payload, ClarifyCard):
             text = self._as_text(text, payload)
+            # Without buttons, only this tells Lifeboard that he has to be notified now.
+            body["waiting"] = True
         elif isinstance(payload, Media):
             text = "\n\n".join(filter(None, [text, f"(Um arquivo ficou de fora, porque esta conversa ainda não mostra arquivos: {payload.filename or Path(payload.source).name})"]))
         if key:

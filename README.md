@@ -17,7 +17,8 @@ events and the conversations with my assistant can be searched from any screen.
 - **Open-Meteo:** the weather for the next hours, in the last city of the weather
   line of the daily notes. It needs no account.
 - **Assistant:** optional. Conversations with [Hermes](https://github.com/NousResearch/hermes-agent),
-  which connects to Lifeboard through a [plugin](integrations/hermes).
+  which connects to Lifeboard through a [plugin](integrations/hermes). Its answers
+  can also arrive as notifications.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -57,7 +58,8 @@ LIFEBOARD_GOOGLE_URL=http://127.0.0.1:3600 bin/rails server
 ```
 
 The weather has one too: `test/support/fake_weather.rb`, with
-`LIFEBOARD_WEATHER_URL`.
+`LIFEBOARD_WEATHER_URL`. So do notifications: `test/support/fake_push.rb`, with
+`LIFEBOARD_PUSH_URL`.
 
 ## Running it with real data
 
@@ -154,6 +156,16 @@ Typing `/` in a conversation lists the commands and skills of Hermes. The plugin
 the list when it connects, and again when it changes.
 
 `integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
+
+### Notifications
+
+In Lifeboard, open Aparelho and turn them on in each device. An iPhone only allows
+them after Lifeboard is added to the Home Screen and opened from there. Each channel
+can be silenced in the same place.
+
+The server sends them through the services of Apple, Google or Mozilla, encrypted, so
+it needs to reach the internet. The first address in `LIFEBOARD_HOSTS` is given to them
+as the contact. The reasons are in [0024](docs/decisions/0024-notifications.md).
 
 ## Adding data
 

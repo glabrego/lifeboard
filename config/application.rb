@@ -42,6 +42,11 @@ module Lifeboard
     config.x.weather.places_url = "#{weather || "https://geocoding-api.open-meteo.com"}/v1/search"
     config.x.weather.forecast_url = "#{weather || "https://api.open-meteo.com"}/v1/forecast"
 
+    # And the services that take notifications to the devices. They ask for an
+    # address of who sends them.
+    config.x.push.url = ENV["LIFEBOARD_PUSH_URL"].presence
+    config.x.push.contact = "https://#{ENV.fetch("LIFEBOARD_HOSTS", "lifeboard.example.com").split(",").first.strip}"
+
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 

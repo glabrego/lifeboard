@@ -24,9 +24,14 @@ class AssistantAccess < ApplicationRecord
 
   def seen = update_columns(seen_at: Time.current)
 
-  # What was going on when it stopped won't be finished.
+  # What was going on when it stopped won't be finished, and he isn't told about
+  # it. An answer still being written is left out, because it goes on when it was
+  # Lifeboard that stopped.
   def start_over
-    Channel.where(working: true).find_each { |channel| channel.update!(working: false) }
+    Channel.where(working: true).find_each do |channel|
+      channel.settle(channel.messages.ended.last&.id.to_i)
+      channel.update!(working: false)
+    end
     Message.where(state: "writing").find_each { |message| message.update!(state: "done") }
     seen
   end

@@ -19,5 +19,8 @@ class Api::V1::Assistant::BaseController < Api::BaseController
       forbid unless @access
     end
 
+    # Maybe something to tell him. While it works, the end is still to come.
+    def news(channel) = (NotifyJob.soon(channel) unless channel.working)
+
     def forbid = render(json: { error: "forbidden" }, status: :forbidden)
 end

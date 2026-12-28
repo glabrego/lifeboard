@@ -287,6 +287,22 @@ async def main():
                 return entry.response == expected if expected else entry.awaiting_text
             await until(settled)
 
+        # Several choices are answered by writing, and Lifeboard is told that Hermes waits.
+        bodies, request = [], transport._request
+
+        async def follow(method, path, **options):
+            if path == "/api/v1/assistant/messages":
+                bodies.append(options["json"])
+            return await request(method, path, **options)
+
+        transport._request = follow
+        entry = clarify_gateway.register("c4", "session", "Quais?", ["Pão", "Leite"], authority=authority)
+        await transport.send(Outbound("notas", "Quais?", payload=ClarifyCard("session", "c4", ("Pão", "Leite"), True)))
+        await transport.send(Outbound("notas", "Oi"))
+        transport._request = request
+        assert [body.get("waiting") for body in bodies] == [True, None], bodies
+        assert entry.awaiting_text
+
         # Someone else's question can't be answered from here.
         entry = clarify_gateway.register("c3", "session", "Posso?", ["Sim"], authority={**authority, "requester_id": "someone"})
         await transport.send(Outbound("notas", "Posso?", payload=ClarifyCard("session", "c3", ("Sim",), False)))
