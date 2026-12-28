@@ -239,7 +239,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 /* Takes the place of the weather line, so the log doesn't move down. */
 h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
-.weather summary { display: flex; justify-content: space-between; gap: .75rem; padding: .65rem 0; list-style: none; cursor: pointer; }
+.weather summary { display: flex; justify-content: space-between; gap: .75rem; min-height: 2.75rem; padding: .65rem 0; list-style: none; cursor: pointer; }
 .weather summary::-webkit-details-marker { display: none; }
 .weather summary::after { content: ""; flex: none; width: .5rem; height: .5rem; margin: .35rem .2rem 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .weather[open] summary::after { margin-top: .6rem; rotate: 225deg; }
