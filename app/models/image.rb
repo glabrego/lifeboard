@@ -8,6 +8,13 @@ class Image < ApplicationRecord
   VERSION = 1
   WIDTH = 960
   DIGEST = /\h{32}/
+  # Enough for a photo of 48 megapixels. What needs more is probably something made
+  # to use all the memory.
+  LIMITS = %w[ -limit memory 1GiB -limit map 1GiB -limit disk 0 ].freeze
+  # So ten photos sent together don't need ten times that.
+  ONE_AT_A_TIME = Mutex.new
+  # In seconds of processor.
+  LONGEST = 30
 
   has_many :card_images, class_name: "LogCardImage", dependent: :destroy
 
@@ -39,7 +46,7 @@ class Image < ApplicationRecord
 
       content = file.binread
       digest = Digest::SHA256.hexdigest("#{VERSION}\n#{content}").first(32)
-      width, height = convert(content, to: file(digest))
+      width, height = convert("-", to: file(digest), content:)
       image.tap { image.update!(stamp:, digest:, width:, height:) } if width
     end
 
@@ -53,21 +60,27 @@ class Image < ApplicationRecord
       end
     end
 
-    private
-      def convert(content, to:)
-        to.dirname.mkpath
-        partial = to.sub_ext(".partial")
-        size, error, status = Open3.capture3(
-          "magick", "-", "-auto-orient", "-resize", "#{WIDTH}x>", "-strip", "-quality", "75",
-          "-format", "%w %h", "-write", "info:-", "webp:#{partial}", stdin_data: content, binmode: true
+    # Writes the smaller copy, and returns its width and height, or nothing if it
+    # can't. "from" is the name of a file, or "-" for the content.
+    def convert(from, to:, content: "")
+      to.dirname.mkpath
+      partial = to.sub_ext(".#{SecureRandom.hex(4)}.partial")
+      size, error, status = ONE_AT_A_TIME.synchronize do
+        Open3.capture3(
+          "magick", *LIMITS, from, "-auto-orient", "-resize", "#{WIDTH}x>", "-strip", "-quality", "75",
+          "-format", "%w %h", "-write", "info:-", "webp:#{partial}", stdin_data: content, binmode: true, rlimit_cpu: LONGEST
         )
-        if status.success?
-          partial.rename(to)
-          size.split.map(&:to_i)
-        else
-          logger.warn "Image not converted: #{error.lines.first}"
-          nil
-        end
       end
+      if status.success?
+        partial.chmod(0o600)
+        partial.rename(to)
+        size.split.map(&:to_i)
+      else
+        logger.warn "Image not converted: #{error.lines.first}"
+        nil
+      end
+    ensure
+      FileUtils.rm_f(partial)
+    end
   end
 end

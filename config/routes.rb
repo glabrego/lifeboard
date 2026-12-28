@@ -19,6 +19,8 @@ Rails.application.routes.draw do
         put :reading, on: :member
         post :stop, on: :member
       end
+      resources :attachments, only: %i[ update destroy ], param: :key
+      get "attachments/:id/original", to: "attachments#original"
       resources(:questions, only: []) { resource :answer, only: :create }
       namespace :assistant do
         resource :inbox, only: %i[ show create update ], controller: "inbox"

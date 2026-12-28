@@ -9,13 +9,14 @@ class Message < ApplicationRecord
 
   belongs_to :channel
   has_one :question, dependent: :destroy
+  has_many :attachments, -> { order(:position) }, dependent: :destroy, inverse_of: :message
 
   validates :author, inclusion: { in: AUTHORS }
   validates :state, inclusion: { in: ->(message) { STATES.fetch(message.author, []) } }
   validates :text, length: { maximum: LONGEST }
-  validates :text, presence: true, if: -> { author == "owner" }
+  validates :text, presence: true, if: -> { author == "owner" && attachments.empty? }
 
-  scope :for_devices, -> { includes(question: :options) }
+  scope :for_devices, -> { includes(:attachments, question: :options) }
   scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
   scope :worth_telling, -> { ended.where(quiet: false) }
   scope :waiting, -> { where(state: "waiting").order(:id) }
@@ -32,5 +33,5 @@ class Message < ApplicationRecord
 
   def to_notification = { title: channel.name, body: Preview.of(text), path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
-  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device, attachments: [] }
+  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device, attachments: attachments.map(&:to_device) }
 end

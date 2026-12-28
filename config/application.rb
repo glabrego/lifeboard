@@ -50,14 +50,19 @@ module Lifeboard
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 
+    # Photos and files of the conversations. They aren't anywhere else.
+    config.x.files_path = root.join("storage/files")
+
     # Where the daily copy of the database goes. Without it, there is none.
     config.x.backup_path = ENV["LIFEBOARD_BACKUP_DIR"].presence
 
     # Where notes are prepared before they replace the ones in the vault.
     config.x.drafts_path = root.join("tmp/drafts")
 
-    # The first copy of the data has years of text. Images are already compressed.
+    # The first copy of the data has years of text. Images are already compressed,
+    # and what can be asked in parts can't change size on the way.
     config.middleware.insert_before 0, Rack::Deflater,
+      if: ->(_, _, headers, _) { !headers["accept-ranges"] },
       include: %w[ application/json text/html text/css text/javascript application/javascript ]
 
     # The front end is built into dist by Vite. "/" goes through AppController,
