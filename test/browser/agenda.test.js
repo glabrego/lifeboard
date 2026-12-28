@@ -7,7 +7,7 @@ import { rmSync } from "node:fs"
 import { request } from "node:http"
 import { join } from "node:path"
 import { chromium, webkit } from "playwright"
-import { dir, env, eventually, OWNER, PORT, serve, stop, URL } from "./support.js"
+import { dir, env, errorsIn, eventually, OWNER, PORT, serve, stop, URL } from "./support.js"
 
 const GOOGLE = `http://127.0.0.1:${PORT + 100}`
 env.LIFEBOARD_GOOGLE_URL = GOOGLE
@@ -37,8 +37,7 @@ for (const browserType of [ chromium, webkit ]) {
     try {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "America/Sao_Paulo", locale: "pt-BR", extraHTTPHeaders: OWNER })
       const page = await context.newPage()
-      const errors = []
-      page.on("pageerror", (error) => errors.push(error.message))
+      const errors = errorsIn(page)
       let asked = 0
       page.on("request", (sent) => { if (sent.url().endsWith("/api/v1/google")) asked += 1 })
       const heading = (name) => page.getByRole("heading", { name, exact: true, level: 1 })
