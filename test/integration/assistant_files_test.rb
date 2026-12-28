@@ -49,6 +49,33 @@ class AssistantFilesTest < ActionDispatch::IntegrationTest
     assert_equal 2, Message.count
   end
 
+  test "photos that come one by one are a set, to be saved together" do
+    write text: "Prontas para o Instagram."
+    ids = 3.times.map { |i| write_photo "#{i}.jpg" }
+    assert_equal 1, ids.uniq.size
+    assert_equal [ [ "Prontas para o Instagram.", [] ], [ "", %w[ 0.jpg 1.jpg 2.jpg ] ] ], shown
+
+    get "/api/v1/changes"
+    cursor = response.parsed_body.slice("epoch", "cursor")
+    write_photo "3.jpg"
+    get "/api/v1/changes", params: { epoch: cursor["epoch"], since: cursor["cursor"] }
+    assert_equal 4, response.parsed_body["collections"]["messages"]["saved"].sole["attachments"].size
+  end
+
+  test "a photo starts another set after something else, some time, or too many" do
+    write_photo "a.jpg"
+    write text: "Outra", attachments: [ send_photo("b.jpg") ]
+    write_photo "c.jpg"
+    write attachments: [ send_file ]
+    write_photo "d.jpg"
+    post "/api/v1/channels/#{@channel.id}/messages", params: { text: "Mais", key: "a" }, headers: OWNER, as: :json
+    write_photo "e.jpg"
+    travel 2.minutes
+    10.times { |i| write_photo "#{i}.jpg" }
+    write_photo "f.jpg"
+    assert_equal [ %w[ a.jpg ], %w[ b.jpg c.jpg ], [ "relatório.pdf" ], %w[ d.jpg ], [], %w[ e.jpg ], (0..9).map { |i| "#{i}.jpg" }, %w[ f.jpg ] ], shown.map(&:last)
+  end
+
   test "says why a file was refused" do
     send_file ""
     assert_equal [ 422, { "error" => "invalid" } ], [ response.status, response.parsed_body ]
@@ -66,5 +93,13 @@ class AssistantFilesTest < ActionDispatch::IntegrationTest
 
   private
     def send_file(content = PDF, **options) = upload(content, path: "/api/v1/assistant/attachments", headers: @token, **options)
+    def send_photo(name) = send_file(photo(40, 30), name:)
+
+    def write_photo(name)
+      write text: "", attachments: [ send_photo(name) ]
+      response.parsed_body["id"]
+    end
+
+    def shown = Message.order(:id).map { |message| [ message.text, message.attachments.map(&:name) ] }
     def write(**message) = post("/api/v1/assistant/messages", params: { channel: "notas", **message }, headers: @token, as: :json)
 end

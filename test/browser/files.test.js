@@ -140,6 +140,7 @@ for (const type of [ chromium, webkit ]) {
       assert.ok(chooser.isMultiple())
       await chooser.setFiles([ jpeg("IMG_1.jpeg", wide) ])
       await page.getByText("Enviando os arquivos, falta 1.").waitFor()
+      assert.match(await chosen.getByRole("img", { name: "IMG_1.jpeg" }).getAttribute("src"), /^blob:/, "Seen before it arrives")
       assert.ok(await sendButton.isDisabled())
       await eventually(() => sendButton.isEnabled())
       assert.equal(asked.put.length, 2)

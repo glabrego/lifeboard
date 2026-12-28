@@ -45,6 +45,9 @@ one can't be a way into Lifeboard, which reaches the assistant and its tools.
 - The assistant sends the text first, and then each file as its own message. A file
   without text that comes up to a minute after a message that he hasn't read is quiet
   (0024), so the notification has the text and not only "Foto". A file alone notifies.
+- Photos without text that come up to a minute after others go to the same message, up to
+  ten, so that he can open and save them together. If he has already seen the first ones,
+  the others don't notify.
 
 | Field of `attachments` | Example |
 | --- | --- |

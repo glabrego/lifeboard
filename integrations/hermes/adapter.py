@@ -54,6 +54,7 @@ REASONS = {413: "passa do limite de 100 MB", 507: "falta espaço no disco do Lif
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
+    "Text between two || is covered until he taps it, as in ||the answer||, and has to be in one line. "
     "You can send files natively: write MEDIA:/absolute/path/to/file in your response, on a line of its own. "
     "Photos, videos and audio open there, other files are downloaded, and each can have up to 100 MB. "
     "The files he sends you are the originals, with all their metadata, but Hermes only keeps them for a while."

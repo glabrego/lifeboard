@@ -161,8 +161,11 @@ for (const type of [ chromium, webkit ]) {
         await field.press("ArrowUp")
         const last = (await names(rows)).at(-1)
         assert.equal(await marked(), last)
-        const [ row, box ] = await Promise.all([ rows.last(), list ].map((part) => part.boundingBox()))
-        assert.ok(row.y + row.height <= box.y + box.height + 1, "The marked one is in sight")
+        // The marked one is in sight.
+        await eventually(async () => {
+          const [ row, box ] = await Promise.all([ rows.last(), list ].map((part) => part.boundingBox()))
+          return row.y + row.height <= box.y + box.height + 1
+        }, 5000)
         await field.press("ArrowDown")
         await field.press("ArrowDown")
         await field.press("Enter")

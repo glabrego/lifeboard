@@ -4,11 +4,13 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
   def create
     message = Message.transaction do
       attachments = Attachment.to_send(params[:attachments])
-      channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:).tap do |created|
-        created.quiet = params[:quiet] == true || created.goes_with_the_last?
-        created.save!
-        created.ask(**question) if params[:question]
-      end
+      created = channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:)
+      next created.previous.add(attachments) if !params[:question] && created.more_photos?
+
+      created.quiet = params[:quiet] == true || created.goes_with_the_last?
+      created.save!
+      created.ask(**question) if params[:question]
+      created
     end
     # Without buttons, the assistant says that it is waiting for him.
     message.question || params[:waiting] == true ? NotifyJob.soon(message.channel, message) : news(message.channel)

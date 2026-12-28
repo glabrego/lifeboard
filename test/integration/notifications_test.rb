@@ -118,6 +118,8 @@ class NotificationsTest < ActionDispatch::IntegrationTest
       write_files(*files)
       assert_equal [ body ], told
       read Message.last.id
+      # Or the next photos would go with these.
+      travel 2.minutes
     end
     write_files jpeg, text: "Olha a **horta**"
     assert_equal [ "Olha a horta" ], told
@@ -138,6 +140,13 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     travel 2.minutes
     write_files PDF
     assert_equal [ "relatório.pdf" ], told
+  end
+
+  test "photos that come one by one are told together" do
+    3.times { write_files photo(40, 30) }
+    assert_equal [ "3 fotos" ], told
+    write_files photo(40, 30)
+    assert_empty told
   end
 
   test "nor do the files at the end of a turn, however long it took to write" do
