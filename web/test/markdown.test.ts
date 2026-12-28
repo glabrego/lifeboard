@@ -36,6 +36,10 @@ test("lists, quotes and code under an entry", () => {
   ])
 })
 
+test("keeps the lines of a block of code as they are, the empty ones too", () => {
+  expect(parseBlocks("```\n\na  \n\n\n  #b\n\n```")).toEqual([ { code: "\na  \n\n\n  #b\n" } ])
+})
+
 test("covers what is between two ||, with the other marks inside and around it", () => {
   expect(parseInline("Quem? ||**Sirius** [Black](https://example.com) | `x`||."))
     .toEqual([ "Quem? ", { covered: [ { strong: [ "Sirius" ] }, " ", { link: "https://example.com", text: [ "Black" ] }, " | ", { code: "x" } ] }, "." ])
