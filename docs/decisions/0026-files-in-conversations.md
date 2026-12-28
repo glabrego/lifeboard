@@ -1,6 +1,6 @@
 # 0026. Photos and files in the conversations
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 
 ## Context
