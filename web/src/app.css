@@ -279,7 +279,12 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .bubble .item::before { content: "–"; float: left; margin-left: -1rem; color: var(--graphite); }
 .bubble .item[data-depth="2"] { margin-left: 1rem; }
 .bubble .item[data-depth="3"] { margin-left: 2rem; }
-.bubble pre { padding: .6rem .75rem; border: 1px solid var(--hair); overflow-x: auto; overflow-wrap: normal; font: .8125rem/1.5 var(--mono); }
+/* What is longer than a short line leaves no room beside it, and the button goes below, whole and near the thumb. */
+.copyable { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; border: 1px solid var(--hair); }
+.copyable pre { flex: 1 1 auto; padding: .75rem; white-space: pre-wrap; font: .8125rem/1.5 var(--mono); }
+/* The same width with either word, so the text beside it stays still. */
+.copyable button { width: 5rem; padding: 0 .75rem 0 0; border: 0; font: 500 .8125rem var(--mono); text-align: right; user-select: none; -webkit-user-select: none; }
+.copyable .problem { flex-basis: 100%; margin: 0; padding: 0 .75rem .75rem; }
 .bubble code { font: .875em var(--mono); }
 .bubble mark { background: none; color: inherit; border-bottom: 2px solid var(--signal); }
 .bubble blockquote { padding-left: .8rem; border-left: 2px solid var(--soft); color: var(--graphite); }

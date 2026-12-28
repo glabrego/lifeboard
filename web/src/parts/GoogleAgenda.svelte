@@ -10,11 +10,11 @@
   import { dateTime } from "../lib/dates"
   import { explainGoogle, reason, type GoogleSettings } from "../lib/google"
   import { lifeboard } from "../lib/lifeboard.svelte"
+  import CopyButton from "./CopyButton.svelte"
 
   let settings = $state.raw<GoogleSettings>()
   let problem = $state("")
   let working = $state(false)
-  let copied = $state(false)
   let client = $state({ client_id: "", client_secret: "" })
 
   // The settings aren't part of the copy on the device.
@@ -60,11 +60,6 @@
     location.assign(url)
   })
 
-  async function copy() {
-    await navigator.clipboard.writeText(settings!.redirect_uri)
-    copied = true
-  }
-
   function disconnect() {
     if (confirm("Desconectar o Google Agenda? Os compromissos saem do Lifeboard. O que você escreveu sobre eles fica guardado.")) change("DELETE", "/api/v1/google")
   }
@@ -73,7 +68,7 @@
 {#snippet clientForm()}
   <p>No Google Cloud, crie um cliente OAuth do tipo “Aplicativo da Web” e cole nele este URI de redirecionamento:</p>
   <p class="address"><code>{settings?.redirect_uri}</code></p>
-  <p class="actions"><button type="button" onclick={copy}>{copied ? "Copiado" : "Copiar endereço"}</button></p>
+  <div class="actions"><CopyButton text={settings!.redirect_uri} label="Copiar endereço" /></div>
   <form class="fields" onsubmit={saveClient}>
     <label>ID do cliente <input type="text" bind:value={client.client_id} required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder={settings?.client_id ? "Já guardado" : undefined}></label>
     <label>Chave secreta do cliente <input type="password" bind:value={client.client_secret} required autocomplete="off" placeholder={settings?.client_secret ? "Já guardada" : undefined}></label>
