@@ -3,7 +3,7 @@
 class ChangeFeed
   # Raise it when the shape of the data changes, together with SCHEMA in
   # web/src/lib/db.ts. Devices then get the new front end and start over.
-  SCHEMA = 7
+  SCHEMA = 8
   COLLECTIONS = {
     days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task,
     calendars: Calendar, events: Event, event_edits: EventEdit,

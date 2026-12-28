@@ -2,21 +2,24 @@
 
 Hermes asks Lifeboard for news on the local interface and writes the answers
 there, and also the list of its commands. Lifeboard never calls Hermes and works
-without it. See docs/decisions/0023-conversations-in-lifeboard.md and
-0025-command-autocomplete.md
+without it. See docs/decisions/0023-conversations-in-lifeboard.md,
+0025-command-autocomplete.md and 0026-files-in-conversations.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
 (the address in LIFEBOARD_HOSTS) and ``channel_prompts`` (by channel key).
 """
 
 import asyncio
+import dataclasses
 import logging
 import re
-from pathlib import Path
+import uuid
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote, unquote, urlsplit
 
 import httpx
 
-from gateway.platform_adapter import AdapterFactory, ApprovalCard, ChatInfo, ClarifyCard, Inbound, Media, Receipt, platform_settings
+from gateway.platform_adapter import AdapterFactory, ApprovalCard, Attachment, ChatInfo, ClarifyCard, Inbound, Media, Receipt, platform_settings
 from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_extra_from_env
 
 logger = logging.getLogger(__name__)
@@ -38,11 +41,28 @@ NOT_HERE = ("start", "topic")
 # What Lifeboard accepts. Hermes can't be asked for a name with a space or a "/" either.
 COMMAND_NAME = re.compile(r"[^\s/@]{1,100}")
 LONGEST_DESCRIPTION = 500
+# The same limit as Lifeboard, checked before sending so much for nothing.
+LARGEST = 100 * 1024 * 1024
+PIECE = 1024 * 1024
+MESSAGES = "/api/v1/assistant/messages"
+# What Hermes calls a message by what is in it.
+KINDS = {"image": "photo", "video": "video", "audio": "audio"}
+# Hermes takes these photos too, but would name them .jpg.
+PHONE_PHOTOS = {"image/heic": ".heic", "image/heif": ".heif", "image/avif": ".avif"}
+# Why Lifeboard didn't take a file, for him to read.
+REASONS = {413: "passa do limite de 100 MB", 507: "falta espaço no disco do Lifeboard"}
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
-    "Files and images can't be shown there yet."
+    "Text between two || is covered until he taps it, as in ||the answer||, and has to be in one line. "
+    "You can send files natively: write MEDIA:/absolute/path/to/file in your response, on a line of its own. "
+    "Photos, videos and audio open there, other files are downloaded, and each can have up to 100 MB. "
+    "The files he sends you are the originals, with all their metadata, but Hermes only keeps them for a while."
 )
+
+
+class Refused(Exception):
+    """A file that Lifeboard won't take, now or later. Says why, for him."""
 
 
 def available_commands():
@@ -75,6 +95,16 @@ def available_commands():
 def one_line(text):
     text = " ".join(str(text or "").split())
     return text if len(text) <= LONGEST_DESCRIPTION else text[:LONGEST_DESCRIPTION - 1] + "\u2026"
+
+
+def paragraphs(*parts):
+    return "\n\n".join(filter(None, parts))
+
+
+async def pieces(path):
+    with path.open("rb") as file:
+        while piece := await asyncio.to_thread(file.read, PIECE):
+            yield piece
 
 
 class LifeboardTransport:
@@ -115,6 +145,8 @@ class LifeboardTransport:
         return ChatInfo(self.names.get(chat_id, chat_id), "dm")
 
     async def send(self, message):
+        if isinstance(message.payload, Media):
+            return await self._send_file(message)
         text, body = message.text, {"channel": message.chat_id}
         payload, key = message.payload, None
         if isinstance(payload, ApprovalCard) and payload.request_id:
@@ -130,17 +162,63 @@ class LifeboardTransport:
             text = self._as_text(text, payload)
             # Without buttons, only this tells Lifeboard that he has to be notified now.
             body["waiting"] = True
-        elif isinstance(payload, Media):
-            text = "\n\n".join(filter(None, [text, f"(Um arquivo ficou de fora, porque esta conversa ainda não mostra arquivos: {payload.filename or Path(payload.source).name})"]))
         elif message.interim and self._is_review(text):
             body["quiet"] = True
         if key:
             body["question"] = {"key": key, "options": options}
             self.questions[key] = (message.chat_id, payload)
-        receipt = await self._write("POST", "/api/v1/assistant/messages", {**body, **self._growing(text)})
+        receipt = await self._write("POST", MESSAGES, {**body, **self._growing(text)})
         if key and not receipt.success:
             self.questions.pop(key, None)
         return receipt
+
+    async def _send_file(self, message):
+        """One file, with its text, as one message. Lifeboard gets the file first, so until the message
+        is written nothing shows, and all of it can be sent again."""
+        media, path = message.payload, Path(message.payload.source)
+        name = media.filename or path.name
+        if media.kind.endswith("_url"):
+            from gateway.platforms.base import cache_image_from_url
+            try:
+                path = Path(await cache_image_from_url(media.source))
+            except (httpx.HTTPError, OSError, ValueError):
+                # He can still open the address.
+                receipt = await self._say(message.chat_id, paragraphs(message.text, media.source))
+                return dataclasses.replace(receipt, link_fallback=receipt.success)
+            name = PurePosixPath(unquote(urlsplit(media.source).path)).name or "imagem"
+        try:
+            key = await self._upload(path, name)
+        except Refused as reason:
+            said = await self._say(message.chat_id, paragraphs(message.text, f"(O arquivo {name} ficou de fora: {reason}.)"))
+            return Receipt(False, error=f"Lifeboard didn't take the file: {reason}", permanent=True, delivered_ids=(said.message_id,) if said.success else ())
+        except httpx.HTTPError as error:
+            return Receipt(False, error=f"The file didn't reach Lifeboard ({type(error).__name__})", never_sent=True)
+        return await self._write("POST", MESSAGES, {"channel": message.chat_id, "attachments": [key], **self._growing(message.text)})
+
+    async def _upload(self, path, name):
+        try:
+            size = path.stat().st_size
+        except OSError:
+            raise Refused("não pôde ser lido") from None
+        if size > LARGEST:
+            raise Refused(REASONS[413])
+        if not size:
+            raise Refused("está vazio")
+        # The same key when it is tried again, so Lifeboard doesn't store it twice.
+        key = str(uuid.uuid4())
+        headers = {"Content-Length": str(size), "Content-Type": "application/octet-stream", "X-File-Name": quote(name, safe="")}
+        for last in (False, True):
+            try:
+                await self._request("PUT", f"/api/v1/assistant/attachments/{key}", content=pieces(path), headers=headers)
+                return key
+            except httpx.HTTPError as error:
+                status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
+                if status and (status < 500 or status in REASONS):
+                    raise Refused(REASONS.get(status, "não foi aceito")) from None
+                if last:
+                    raise
+            except OSError:
+                raise Refused("não pôde ser lido") from None
 
     async def edit(self, chat_id, message_id, text, *, final):
         content = self._growing(text)
@@ -243,23 +321,78 @@ class LifeboardTransport:
             arrived.append(message["id"])
             # It comes again when the confirmation below was lost.
             if ("message", message["id"]) not in self.taken:
-                if message["text"].startswith("/"):
+                text, media, kind = await self._open(message)
+                if kind == "command":
                     # Before it runs: a restart ends this process, and would come again in the next one.
                     await self._confirm(news, arrived)
                 self.taken.add(("message", message["id"]))
                 self.names[message["channel"]] = message["name"]
-                await dispatch(self._inbound(message["channel"], message["text"], str(message["id"])))
+                await dispatch(self._inbound(message["channel"], text, str(message["id"]), media, kind))
         await self._confirm(news, arrived)
         self.taken.clear()
+
+    async def _open(self, message):
+        """The text of a message, its files saved where Hermes keeps them, and what Hermes calls it.
+        A file that fails becomes a note, because the rest still matters."""
+        from gateway.platforms.base import get_inbound_media_max_bytes
+        # Hermes refuses the whole message when its files together have more than this.
+        limit, used = get_inbound_media_max_bytes(), 0
+        media, kinds, notes = [], set(), []
+        for file in message.get("attachments") or ():
+            try:
+                if 0 < limit < used + file["bytes"]:
+                    raise ValueError("too much for one message")
+                path, mime_type, kind = await self._download(file)
+            except httpx.ConnectError:
+                # Lifeboard stopped. The message comes again when it is back.
+                raise
+            except (httpx.HTTPError, OSError, ValueError) as error:
+                logger.warning("[lifeboard] A file wasn't opened (%s)", type(error).__name__)
+                notes.append(f"(O arquivo {file['name']} não pôde ser aberto.)")
+                continue
+            used += file["bytes"]
+            media.append(Attachment(path, mime_type))
+            kinds.add(KINDS.get(kind, "document"))
+        if message["text"].startswith("/"):
+            kind = "command"
+        elif kinds:
+            kind = kinds.pop() if len(kinds) == 1 else "document"
+        else:
+            kind = "text"
+        return paragraphs(message["text"], *notes), tuple(media), kind
+
+    async def _download(self, file):
+        """The original as he sent it: nothing here or in these functions of Hermes changes the content."""
+        from gateway.platforms.base import cache_document_from_bytes_async, cache_image_from_bytes_async, cache_media_bytes_async, read_httpx_body_with_limit
+        for last in (False, True):
+            try:
+                async with self.client.stream("GET", f"/api/v1/assistant/attachments/{file['id']}") as answer:
+                    answer.raise_for_status()
+                    content = await read_httpx_body_with_limit(answer, media_type="file", max_bytes=file["bytes"])
+                break
+            except httpx.TransportError:
+                if last:
+                    raise
+        name, mime_type = file["name"], file["type"]
+        try:
+            if mime_type in PHONE_PHOTOS:
+                return await cache_image_from_bytes_async(content, PHONE_PHOTOS[mime_type]), mime_type, "image"
+            saved = await cache_media_bytes_async(content, filename=name, mime_type=mime_type)
+        except ValueError:
+            saved = None
+        if saved:
+            return saved.path, saved.media_type, saved.kind
+        # An image that Hermes can't look at, such as SVG, is still a file.
+        return await cache_document_from_bytes_async(content, name), "application/octet-stream", "document"
 
     async def _confirm(self, news, messages):
         await self._request("PUT", "/api/v1/assistant/inbox", json={
             "messages": messages, "answers": [answer["key"] for answer in news["answers"]], "stops": news["stops"]})
 
-    def _inbound(self, channel, text, message_id=None):
+    def _inbound(self, channel, text, message_id=None, media=(), kind="command"):
         return Inbound(
             chat_id=channel, user_id=OWNER, user_name="Guilherme", text=text, message_id=message_id, chat_type="dm",
-            chat_name=self.names.get(channel, channel), kind="command" if text.startswith("/") else "text",
+            chat_name=self.names.get(channel, channel), media=media, kind=kind,
             channel_prompt=self.prompts.get(channel))
 
     async def _answered(self, answer):
@@ -308,7 +441,7 @@ class LifeboardTransport:
         await self._write("DELETE", f"/api/v1/assistant/questions/{key}", None)
 
     async def _say(self, channel, text):
-        await self._write("POST", "/api/v1/assistant/messages", {"channel": channel, "text": text})
+        return await self._write("POST", MESSAGES, {"channel": channel, "text": text})
 
     def _growing(self, text):
         writing = text.endswith(CURSOR)

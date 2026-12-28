@@ -262,7 +262,7 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .channels b { justify-self: end; min-width: 1.35rem; padding: 0 .35rem; border-radius: 99px; background: var(--signal); color: var(--paper); font: 500 .8125rem/1.35rem var(--mono); text-align: center; }
 
 /* Fills what the tabs and the keyboard leave, and only the messages scroll. The list of commands is measured by it. */
-.conversation { position: fixed; container-type: size; inset: 0 0 auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; max-width: 46rem; margin: 0 auto; padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); background: var(--paper); }
+.conversation { position: fixed; container-type: size; inset: 0 0 auto; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); max-width: 46rem; margin: 0 auto; padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) 0 max(1rem, env(safe-area-inset-left)); background: var(--paper); }
 .conversation header { padding-bottom: .75rem; border-bottom: 1px solid var(--hair); }
 .conversation .back { margin: .25rem 0 0; }
 .conversation h1 { margin: 0; font-size: 1.9rem; }
@@ -313,6 +313,55 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .suggestions strong, .suggestions small, .suggestions p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .round { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
 .round svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.conversation .add { margin-left: -.6rem; border-color: transparent; }
+
+/* One row, so that ten files take the same height as one. */
+.chosen-files { display: flex; gap: .5rem; margin: 0 -1rem; padding: 0 1rem .6rem; overflow-x: auto; overscroll-behavior-x: contain; }
+.chosen-files li { position: relative; flex: none; display: grid; align-content: center; width: 5rem; height: 5rem; border: 1px solid var(--hair); border-radius: 12px; overflow: hidden; }
+.chosen-files .named { width: 11rem; padding: 0 2.4rem 0 .75rem; }
+.chosen-files img { width: 100%; height: 100%; object-fit: cover; background: var(--hair); }
+.chosen-files .coming img { opacity: .55; }
+.chosen-files strong { overflow: hidden; font-size: .875rem; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.chosen-files small { font-size: .75rem; }
+.chosen-files progress { position: absolute; inset: auto 0 0; height: 4px; margin: 0; }
+.chosen-files progress::-webkit-progress-value { background: var(--signal); }
+.chosen-files progress::-moz-progress-bar { background: var(--signal); }
+.chosen-files b { position: absolute; bottom: .3rem; right: .35rem; width: 1.35rem; border-radius: 50%; background: var(--signal); color: var(--paper); font: 500 .8125rem/1.35rem var(--mono); text-align: center; }
+/* The whole corner can be tapped, and only the circle is seen. */
+.chosen-files button { position: absolute; top: 0; right: 0; display: grid; place-items: start end; width: 2.75rem; padding: .25rem; border: 0; }
+.chosen-files svg { width: 1.4rem; height: 1.4rem; padding: .15rem; border-radius: 50%; background: var(--ink); fill: none; stroke: var(--paper); stroke-width: 2; stroke-linecap: round; }
+.failures { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; margin-bottom: .5rem; }
+.failures .problem { flex: 1 1 12rem; overflow-wrap: anywhere; }
+
+/* The width of a photo is known before it arrives, and so is its height. */
+.photos { width: min(72cqw, 20rem, 22rem * var(--proportion)); }
+.photos button { display: block; width: 100%; aspect-ratio: var(--proportion); min-height: 0; padding: 0; border: 0; border-radius: 14px; overflow: hidden; background: var(--hair); }
+.photos img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.photos.several { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; width: min(72cqw, 20rem); border-radius: 14px; overflow: hidden; }
+.several button { aspect-ratio: 1; border-radius: 0; }
+.several button:first-child:nth-last-child(odd) { grid-column: 1 / -1; aspect-ratio: 3 / 2; }
+.owner .photos { margin-left: auto; }
+.saving { margin-top: .5rem; }
+.bubble video { display: block; width: min(72cqw, 20rem); aspect-ratio: 16 / 9; border-radius: 14px; background: #111; }
+.bubble audio { display: block; width: min(72cqw, 20rem); }
+.file { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 .7rem; width: min(72cqw, 20rem); min-height: 2.75rem; padding: .55rem .85rem; border: 1px solid var(--soft); border-radius: 12px; text-decoration: none; }
+a.file:active { opacity: .55; }
+.file svg { grid-row: span 2; width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--graphite); stroke-width: 1.5; stroke-linejoin: round; }
+.file strong { overflow: hidden; font-size: .9375rem; font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.bubble .file small { margin: 0; text-align: left; }
+.bubble video + .file, .bubble audio + .file, .file + *, .photos ~ .file, .photos ~ .text { margin-top: .5rem; }
+
+/* Dark in both themes, as photos are looked at. */
+.viewer { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; background: #111; color: #ECEBE6; }
+.viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+.viewer:focus-visible { outline: none; }
+.viewer button { border-color: #55544E; }
+.viewer > .round { justify-self: end; margin: .5rem .75rem; border: 0; }
+.strip { display: flex; overflow-x: auto; overscroll-behavior: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.strip img { flex: none; width: 100%; height: 100%; object-fit: contain; scroll-snap-align: center; scroll-snap-stop: always; }
+.caption { display: grid; justify-items: center; gap: .5rem; padding: .75rem 1rem 1rem; text-align: center; font-size: .9375rem; }
+.turn { display: flex; align-items: center; gap: 1rem; font: .8125rem var(--mono); }
+.viewer .problem { margin: 0; color: #F4553F; }
 
 /* The same size covered or not, so nothing moves with the tap. */
 .spoiler { padding: .15em .45em; border-radius: 5px; background: var(--hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; }

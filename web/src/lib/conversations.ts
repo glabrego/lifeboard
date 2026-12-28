@@ -1,5 +1,6 @@
 import { dayAndYear, isoDate } from "./dates"
-import type { Channel, Message } from "./db"
+import type { Attachment, Channel, Message } from "./db"
+import { describe } from "./files"
 import { parseBlocks, plain } from "./markdown"
 
 export const conversationPath = (id: number) => `/conversas/${id}`
@@ -32,6 +33,9 @@ export function oneLine(text: string, growing = false): string {
     "code" in block ? block.code : plain("item" in block ? block.item : "quote" in block ? block.quote : block.text)).join(" ").replace(/\s+/g, " ").trim()
 }
 
+// The same, or what it has when there are no words.
+export const said = ({ text, state, attachments }: Message) => oneLine(text, state === "writing") || describe(attachments)
+
 export interface DayOfMessages { date: string, messages: Message[] }
 
 export function byDay(messages: Message[]): DayOfMessages[] {
@@ -39,19 +43,21 @@ export function byDay(messages: Message[]): DayOfMessages[] {
 }
 
 // What he was writing stays on this device until it is sent, together with the
-// key that keeps a message from being sent twice.
-export interface Draft { text: string, key: string }
+// key that keeps a message from being sent twice. Of its files only what the server
+// already has can be kept: the attachment is null for one that didn't get there.
+export interface KeptFile { key: string, name: string, attachment: Attachment | null }
+export interface KeptDraft { text: string, key: string, files: KeptFile[] }
 const place = (channel: number) => `lifeboard-draft-${channel}`
 
-export function readDraft(channel: number, storage: Storage = localStorage): Draft {
+export function readDraft(channel: number, storage: Storage = localStorage): KeptDraft {
   try {
     const draft = JSON.parse(storage.getItem(place(channel)) ?? "")
-    if (typeof draft.text === "string" && draft.key) return draft
+    if (typeof draft.text === "string" && draft.key) return { files: [], ...draft }
   } catch { /* There is none. */ }
-  return { text: "", key: crypto.randomUUID() }
+  return { text: "", key: crypto.randomUUID(), files: [] }
 }
 
-export function keepDraft(channel: number, draft: Draft, storage: Storage = localStorage) {
-  if (draft.text) storage.setItem(place(channel), JSON.stringify(draft))
+export function keepDraft(channel: number, draft: KeptDraft, storage: Storage = localStorage) {
+  if (draft.text || draft.files.length) storage.setItem(place(channel), JSON.stringify(draft))
   else storage.removeItem(place(channel))
 }

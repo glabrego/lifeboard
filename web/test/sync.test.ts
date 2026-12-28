@@ -122,3 +122,11 @@ test("gives a place to the commands in a copy made before them", async () => {
   expect(await names()).toEqual([ "After" ])
   expect((await db.commands.toArray()).map(({ name }) => name)).toEqual([ "new" ])
 })
+
+test("gives a list of files to the messages of a copy made before them", async () => {
+  const old = new Dexie(db.name)
+  old.version(6).stores({ channels: "id", messages: "id", commands: "id", state: "key" })
+  await old.table("messages").put({ id: 1, text: "Oi" })
+  old.close()
+  expect(await db.messages.toArray()).toEqual([ { id: 1, text: "Oi", attachments: [] } ])
+})

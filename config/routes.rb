@@ -19,10 +19,14 @@ Rails.application.routes.draw do
         put :reading, on: :member
         post :stop, on: :member
       end
+      resources :attachments, only: %i[ update destroy ], param: :key
+      get "attachments/:id/original", to: "attachments#original"
       resources(:questions, only: []) { resource :answer, only: :create }
       namespace :assistant do
         resource :inbox, only: %i[ show create update ], controller: "inbox"
         resources :messages, only: %i[ create update destroy ]
+        resources :attachments, only: :update, param: :key
+        resources :attachments, only: :show
         resources :channels, only: :update, param: :key
         resource :commands, only: :update
         resources :questions, only: :destroy, param: :key, constraints: { key: /[^\/]+/ }

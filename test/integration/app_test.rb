@@ -6,7 +6,7 @@ class AppTest < ActionDispatch::IntegrationTest
       get path
       assert_response :success
       assert_equal "text/html; charset=utf-8", response.content_type
-      assert_includes response.headers["content-security-policy"], "default-src 'self'"
+      assert_includes response.headers["content-security-policy"], "default-src 'self'; img-src 'self' data: blob:;"
       assert_equal "no-cache", response.headers["cache-control"]
     end
   end

@@ -1,8 +1,10 @@
 require "test_helper"
 require_relative "../support/push_helper"
+require_relative "../support/file_helper"
 
 class NotificationsTest < ActionDispatch::IntegrationTest
   include PushHelper
+  include FileHelper
   include ActiveJob::TestHelper
 
   setup do
@@ -105,6 +107,77 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     write "Achei"
     working false
     assert_equal [ "Achei" ], told
+  end
+
+  test "says what came when there is no text" do
+    jpeg = photo(40, 30)
+    {
+      [ jpeg ] => "Foto", [ jpeg ] * 3 => "3 fotos", [ VIDEO ] => "Vídeo", [ VIDEO ] * 2 => "2 vídeos", [ AUDIO ] => "Áudio",
+      [ PDF ] => "relatório.pdf", [ PDF ] * 2 => "2 arquivos", [ jpeg, PDF ] => "2 arquivos"
+    }.each do |files, body|
+      write_files(*files)
+      assert_equal [ body ], told
+      read Message.last.id
+      # Or the next photos would go with these.
+      travel 2.minutes
+    end
+    write_files jpeg, text: "Olha a **horta**"
+    assert_equal [ "Olha a horta" ], told
+  end
+
+  test "the files of a scheduled message don't take the place of its text" do
+    write "Lembrete: regar as plantas"
+    write_files PDF
+    assert_equal [ "Lembrete: regar as plantas" ], told
+    # A slow one, when the text was already told.
+    travel 40.seconds
+    write_files PDF
+    assert_empty told
+    travel 40.seconds
+    write_files PDF
+    assert_empty told
+
+    travel 2.minutes
+    write_files PDF
+    assert_equal [ "relatório.pdf" ], told
+  end
+
+  test "photos that come one by one are told together" do
+    3.times { write_files photo(40, 30) }
+    assert_equal [ "3 fotos" ], told
+    write_files photo(40, 30)
+    assert_empty told
+  end
+
+  test "nor do the files at the end of a turn, however long it took to write" do
+    working true
+    id = write("Aqui es", writing: true)
+    travel 5.minutes
+    edit id, "Aqui está"
+    write_files PDF
+    working false
+    assert_equal [ "Aqui está" ], told
+  end
+
+  test "a file is told when he has seen what came before it" do
+    working true
+    read write("Vou procurar")
+    travel 10.seconds
+    write_files PDF
+    working false
+    assert_equal [ "relatório.pdf" ], told
+  end
+
+  test "so is the one that answers him, or comes after a quiet message" do
+    write "Bom dia"
+    assert_equal [ "Bom dia" ], told
+    post "/api/v1/channels/#{@channel.id}/messages", params: { text: "Manda o relatório", key: "a" }, headers: OWNER, as: :json
+    write_files PDF
+    assert_equal [ "relatório.pdf" ], told
+
+    write "Skill atualizada", quiet: true
+    write_files PDF
+    assert_equal [ "relatório.pdf" ], told
   end
 
   test "waits a few seconds, so a device that shows the conversation can say so" do
@@ -303,6 +376,11 @@ class NotificationsTest < ActionDispatch::IntegrationTest
       post "/api/v1/assistant/messages", params: { channel: "notas", text:, **more }, headers: @token, as: :json
       assert_response :created
       response.parsed_body["id"]
+    end
+
+    def write_files(*files, text: "")
+      keys = files.map { |content| upload(content, path: "/api/v1/assistant/attachments", headers: @token) }
+      write text, attachments: keys
     end
 
     def ask(text)

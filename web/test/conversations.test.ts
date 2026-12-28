@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs"
 import { beforeEach, expect, test } from "vitest"
-import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, unread, when } from "../src/lib/conversations"
-import type { Channel, Message } from "../src/lib/db"
+import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, said, unread, when } from "../src/lib/conversations"
+import type { Attachment, Channel, Message } from "../src/lib/db"
 
 const at = (day: number, hour: number) => new Date(2030, 0, day, hour).toISOString()
 const message = (id: number, sent_at: string, more: Partial<Message> = {}): Message =>
-  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, question: null, ...more })
+  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, question: null, attachments: [], ...more })
 const channel = (read_at: string | null) => ({ id: 1, name: "Notas", position: 1, read_at, working: false }) as Channel
 
 const kept = new Map<string, string>()
@@ -36,6 +36,12 @@ test("shows a message in one line without Markdown", () => {
   expect(oneLine("**Pronto.** Veja:\n\n- [nota](https://example.com)\n- `código`")).toBe("Pronto. Veja: nota código")
 })
 
+test("says what a message has when there are no words", () => {
+  const attachments = [ { kind: "photo", name: "IMG_1.jpeg" } as Attachment ]
+  expect(said(message(1, at(10, 8), { text: "", attachments }))).toBe("Foto")
+  expect(said(message(1, at(10, 8), { text: "**Olha**", attachments }))).toBe("Olha")
+})
+
 // The notifications are tested with the same ones, in preview_test.rb.
 test("never shows what is covered", () => {
   const texts: [ string, string ][] = JSON.parse(readFileSync("test/fixtures/spoilers.json", "utf8"))
@@ -47,10 +53,18 @@ test("keeps the draft and its key until it is sent", () => {
   const draft = readDraft(1, storage)
   expect(draft.text).toBe("")
   keepDraft(1, { ...draft, text: "Oi" }, storage)
-  expect(readDraft(1, storage)).toEqual({ text: "Oi", key: draft.key })
+  expect(readDraft(1, storage)).toEqual({ text: "Oi", key: draft.key, files: [] })
   expect(readDraft(2, storage).text).toBe("")
-  keepDraft(1, { text: "", key: "x" }, storage)
+  keepDraft(1, { text: "", key: "x", files: [] }, storage)
   expect(readDraft(1, storage).key).not.toBe(draft.key)
   kept.set("lifeboard-draft-1", "damaged")
   expect(readDraft(1, storage).text).toBe("")
+})
+
+test("keeps the files of a draft, also without text, and reads drafts from before them", () => {
+  const files = [ { key: "a", name: "IMG_1.jpeg", attachment: { id: 1 } as Attachment } ]
+  keepDraft(1, { text: "", key: "x", files }, storage)
+  expect(readDraft(1, storage)).toEqual({ text: "", key: "x", files })
+  kept.set("lifeboard-draft-1", JSON.stringify({ text: "Oi", key: "y" }))
+  expect(readDraft(1, storage)).toEqual({ text: "Oi", key: "y", files: [] })
 })

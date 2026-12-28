@@ -10,13 +10,32 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_170000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_180000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["token_digest"], name: "index_assistant_accesses_on_token_digest", unique: true
+  end
+
+  create_table "attachments", force: :cascade do |t|
+    t.integer "message_id"
+    t.string "device_key", null: false
+    t.integer "position"
+    t.string "kind", null: false
+    t.string "name", null: false
+    t.string "content_type", null: false
+    t.integer "bytes", null: false
+    t.string "digest"
+    t.integer "width"
+    t.integer "height"
+    t.datetime "original_deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["device_key"], name: "index_attachments_on_device_key", unique: true
+    t.index ["digest"], name: "index_attachments_on_digest", unique: true
+    t.index ["message_id"], name: "index_attachments_on_message_id"
   end
 
   create_table "brews", force: :cascade do |t|
@@ -353,6 +372,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_170000) do
     t.index ["log_entry_id"], name: "index_workouts_on_log_entry_id", unique: true
   end
 
+  add_foreign_key "attachments", "messages"
   add_foreign_key "brews", "coffees"
   add_foreign_key "coffees", "notes"
   add_foreign_key "command_aliases", "commands"

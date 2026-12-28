@@ -16,5 +16,9 @@ end
 
 pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
+# The body of a request goes to a temporary file before the application sees it.
+# This is above the limit for a file, so that who sends a larger one is told why.
+http_content_length_limit 200 * 1024 * 1024
+
 # In seconds. Requests that only wait for news don't hold a restart.
 force_shutdown_after 3

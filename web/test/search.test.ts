@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import type { Calendar, Card, Channel, Entry, Message } from "../src/lib/db"
+import type { Attachment, Calendar, Card, Channel, Entry, Message } from "../src/lib/db"
 import { withEdits } from "../src/lib/events"
 import type { LogDay } from "../src/lib/log"
 import { countByType, eventItems, excerpt, find, fold, index, logItems, messageItems, taskItems, words, type Item } from "../src/lib/search"
@@ -45,7 +45,7 @@ test("searches the text as it is shown, without Markdown", () => {
 })
 
 test("doesn't find what is covered, nor shows it", () => {
-  const message = (id: number, text: string, state: Message["state"] = "done") => ({ id, channel_id: 1, author: "assistant", text, state, sent_at: `${TODAY}T12:00:00.000Z` }) as Message
+  const message = (id: number, text: string, state: Message["state"] = "done") => ({ id, channel_id: 1, author: "assistant", text, state, sent_at: `${TODAY}T12:00:00.000Z`, attachments: [] as Attachment[] }) as Message
   const items = [
     ...messageItems([ message(1, "Quem é? ||Sirius||"), message(2, "Quem é? ||Sirius", "writing") ], [ { id: 1, name: "Notas" } as Channel ], TODAY),
     ...taskItems([ task(3, "Quem é? ||Sirius|| #casa") ], TODAY, "vault"), ...logItems([ day(TODAY, entry(4, "Quem é? ||Sirius||")) ], TODAY)
@@ -174,4 +174,16 @@ test("cuts a long text without spaces between whole characters", () => {
   const shown = marked(`${"👍🏽".repeat(100)}fim${"👍🏽".repeat(100)}`, "fim")
   expect(shown).toContain("[fim]")
   expect(shown.replace(/👍🏽|…|\[fim\]/gu, "")).toBe("")
+})
+
+test("finds the files of a message by their names, and shows what it has", () => {
+  const file = (kind: string, name: string) => ({ kind, name }) as Attachment
+  const message = (id: number, text: string, ...attachments: Attachment[]) =>
+    ({ id, channel_id: 1, author: "owner", text, sent_at: `${TODAY}T12:00:00Z`, attachments }) as Message
+  const items = messageItems([
+    message(1, "", file("photo", "IMG_1.jpeg")), message(2, "Para ler", file("file", "roteiro.pdf")), message(3, "", file("file", "lista.txt"))
+  ], [], TODAY)
+  expect(search(items, "foto")).toEqual([ 1 ])
+  expect(search(items, "roteiro")).toEqual([ 2 ])
+  expect(items.map(({ texts }) => texts)).toEqual([ [ "lista.txt" ], [ "Para ler", "roteiro.pdf" ], [ "Foto", "IMG_1.jpeg" ] ])
 })

@@ -6,6 +6,7 @@
 Rails.application.configure do
   config.paths["public"] = "test/fixtures/dist"
   config.x.images_path = Rails.root.join("tmp/test/images")
+  config.x.files_path = Rails.root.join("tmp/test/files")
   config.x.work_area = "Trabalho"
   config.x.owner = "dona@example.com"
   # Nobody answers there, so tests never ask the real one.
