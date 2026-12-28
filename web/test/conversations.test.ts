@@ -5,7 +5,7 @@ import type { Attachment, Channel, Message, Question } from "../src/lib/db"
 
 const at = (day: number, hour: number) => new Date(2030, 0, day, hour).toISOString()
 const message = (id: number, sent_at: string, more: Partial<Message> = {}): Message =>
-  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, questions: [], attachments: [], ...more })
+  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", speech: null, sent_at, questions: [], attachments: [], ...more })
 const channel = (read_at: string | null) => ({ id: 1, name: "Notas", position: 1, read_at, working: false }) as Channel
 
 const kept = new Map<string, string>()
@@ -40,6 +40,13 @@ test("says what a message has when there are no words", () => {
   const attachments = [ { kind: "photo", name: "IMG_1.jpeg" } as Attachment ]
   expect(said(message(1, at(10, 8), { text: "", attachments }))).toBe("Foto")
   expect(said(message(1, at(10, 8), { text: "**Olha**", attachments }))).toBe("Olha")
+})
+
+test("says what was heard in a voice of his, as he said it", () => {
+  const voice = (transcript: string | null) => message(1, at(10, 8), { author: "owner", text: "", attachments: [ { kind: "voice", name: "audio.m4a", transcript } as Attachment ] })
+  expect(said(voice("Anota **isto**,\n||por favor||"))).toBe("Anota **isto**, ||por favor||")
+  expect(said(voice(null))).toBe("Áudio")
+  expect(said(voice(""))).toBe("Áudio")
 })
 
 test("says the first suggestion of a message without a text of its own", () => {

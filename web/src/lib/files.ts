@@ -3,12 +3,15 @@ import type { Attachment, Message } from "./db"
 
 export const originalUrl = ({ id }: Attachment) => `/api/v1/attachments/${id}/original`
 
+// What he recorded, or the spoken version of an answer. There is never more than one.
+export const voiceOf = ({ attachments }: Message) => attachments.find(({ kind }) => kind === "voice")
+
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 })
 
 export const size = (bytes: number) =>
   bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${number.format(bytes / 1e6)} MB`
 
-const NAMES = { photo: [ "Foto", "fotos" ], video: [ "Vídeo", "vídeos" ], audio: [ "Áudio", "áudios" ] } as const
+const NAMES = { photo: [ "Foto", "fotos" ], video: [ "Vídeo", "vídeos" ], audio: [ "Áudio", "áudios" ], voice: [ "Áudio", "áudios" ] } as const
 
 // For a message without words. Only the name of a file says something: a
 // camera calls everything IMG_1301.

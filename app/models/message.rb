@@ -1,6 +1,7 @@
 # What he or the assistant wrote in a channel. The text has Markdown.
 class Message < ApplicationRecord
   include Synced
+  include Spoken
 
   AUTHORS = %w[ owner assistant ].freeze
   # His wait until the assistant takes them. The assistant's grow while written.
@@ -10,7 +11,7 @@ class Message < ApplicationRecord
   # by itself, after the text.
   TOGETHER = 1.minute
   # How a notification says what came without text.
-  FILES = { "photo" => %w[ Foto fotos ], "video" => %w[ Vídeo vídeos ], "audio" => %w[ Áudio áudios ] }.freeze
+  FILES = { "photo" => %w[ Foto fotos ], "video" => %w[ Vídeo vídeos ], "audio" => %w[ Áudio áudios ], "voice" => %w[ Áudio áudios ] }.freeze
 
   belongs_to :channel
   has_many :questions, -> { order(:position) }, dependent: :destroy, inverse_of: :message
@@ -20,6 +21,8 @@ class Message < ApplicationRecord
   validates :state, inclusion: { in: ->(message) { STATES.fetch(message.author, []) } }
   validates :text, length: { maximum: LONGEST }
   validates :text, presence: true, if: -> { author == "owner" && attachments.empty? }
+  # What he records is the whole message.
+  validate(if: -> { author == "owner" && voice }) { errors.add(:attachments, :invalid) if text.present? || attachments.many? }
 
   scope :for_devices, -> { includes(:attachments, questions: :options) }
   scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
@@ -44,10 +47,12 @@ class Message < ApplicationRecord
   # and saves them together.
   def more_photos?
     follows? && state == "done" && previous.state == "done" && previous.questions.empty? && [ self, previous ].all?(&:photos?) &&
-      attachments.size + previous.attachments.size <= Attachment::MOST
+      files.size + previous.files.size <= Attachment::MOST
   end
 
-  def photos? = attachments.any? && attachments.all? { |file| file.kind == "photo" }
+  # What was sent with it, without its spoken version, which can come much later.
+  def files = attachments.reject(&:voice?)
+  def photos? = files.any? && files.all? { |file| file.kind == "photo" }
 
   def add(photos)
     count = attachments.size
@@ -61,7 +66,7 @@ class Message < ApplicationRecord
   # Whether he should be told about the text before it, and not about this file.
   # Once he has seen that text, the file is what is new.
   def goes_with_the_last?
-    follows? && (!previous.quiet || previous.attachments.any?) && (channel.read_at.nil? || channel.read_at < previous.updated_at)
+    follows? && (!previous.quiet || previous.files.any?) && (channel.read_at.nil? || channel.read_at < previous.updated_at)
   end
 
   # Whether it has buttons, and there is nothing left for him to tap.
@@ -71,7 +76,7 @@ class Message < ApplicationRecord
 
   def to_notification = { title: channel.name, body: Preview.of(text.presence || questions.first&.text.to_s).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
-  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
+  def to_device = { id:, channel_id:, author:, text:, state:, speech:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
 
   private
     # Files without words, right after something that the assistant wrote.

@@ -135,7 +135,7 @@ for (const type of [ chromium, webkit ]) {
 
       // A photo without words, that only arrives on the second try.
       await fail(FILES, 1)
-      assert.ok(await sendButton.isDisabled())
+      await page.getByRole("button", { name: "Gravar áudio" }).waitFor()
       const [ chooser ] = await Promise.all([ page.waitForEvent("filechooser"), page.getByRole("button", { name: "Adicionar fotos ou arquivos" }).tap() ])
       assert.ok(chooser.isMultiple())
       await chooser.setFiles([ jpeg("IMG_1.jpeg", wide) ])
@@ -342,7 +342,7 @@ for (const type of [ chromium, webkit ]) {
       await page.close()
       await stop()
       await desk.reload()
-      await desk.getByText("Fotos e arquivos só com conexão.").waitFor({ timeout: 30000 })
+      await desk.getByText("Fotos, arquivos e áudios só com conexão.").waitFor({ timeout: 30000 })
       assert.ok(await desk.getByRole("button", { name: "Adicionar fotos ou arquivos" }).isDisabled())
       await eventually(() => desk.getByRole("button", { name: "Abrir foto", exact: true }).last().locator("img").evaluate((image) => image.complete && image.naturalWidth > 0))
       await shot(desk, "offline")

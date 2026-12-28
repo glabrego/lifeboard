@@ -83,7 +83,7 @@ export function messageItems(messages: Message[], channels: Channel[], today: st
       type: "messages", id, ahead: false, date,
       about: `${author === "owner" ? "Você" : "Dobby"}, ${dayAndYear(date, today)}, ${clock(sent_at)}`,
       name: names.get(channel_id) ?? "",
-      texts: [ ...new Set([ said(message), ...suggestionsOf(message).map(inWords), ...attachments.map(({ name }) => name) ]) ].filter(Boolean),
+      texts: [ ...new Set([ said(message), ...suggestionsOf(message).map(inWords), ...attachments.flatMap(({ kind, name }) => kind === "voice" ? [] : name) ]) ].filter(Boolean),
       href: `${conversationPath(channel_id)}#message-${id}`
     }
   })

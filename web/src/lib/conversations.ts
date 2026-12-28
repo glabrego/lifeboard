@@ -1,6 +1,6 @@
 import { dayAndYear, isoDate } from "./dates"
 import type { Attachment, Channel, Message } from "./db"
-import { describe } from "./files"
+import { describe, voiceOf } from "./files"
 import { parseBlocks, plain } from "./markdown"
 import { inWords, suggestionsOf } from "./suggestions"
 
@@ -29,15 +29,16 @@ export function dayName(date: string, today: string): string {
 }
 
 // The words of a message in one line, for the list and the search.
-export function oneLine(text: string, growing = false): string {
+export function oneLine(text: string, growing = false, cover?: string): string {
   return parseBlocks(text, growing).map((block) =>
-    "code" in block ? block.code : plain("item" in block ? block.item : "quote" in block ? block.quote : block.text)).join(" ").replace(/\s+/g, " ").trim()
+    "code" in block ? block.code : plain("item" in block ? block.item : "quote" in block ? block.quote : block.text, cover)).join(" ").replace(/\s+/g, " ").trim()
 }
 
-// The same, or what it has when there are no words.
+// The same, or what it has when there are no words. What he said isn't Markdown.
 export function said(message: Message): string {
   const [ first ] = suggestionsOf(message)
-  return oneLine(message.text, message.state === "writing") || (first ? inWords(first) : describe(message.attachments))
+  const heard = voiceOf(message)?.transcript?.replace(/\s+/g, " ").trim()
+  return oneLine(message.text, message.state === "writing") || heard || (first ? inWords(first) : describe(message.attachments))
 }
 
 export interface DayOfMessages { date: string, messages: Message[] }

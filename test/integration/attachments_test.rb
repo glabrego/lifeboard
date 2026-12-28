@@ -13,7 +13,7 @@ class AttachmentsTest < ActionDispatch::IntegrationTest
     assert_response :created
     shown = response.parsed_body
     # It was held upright.
-    assert_equal({ "kind" => "photo", "name" => "IMG_1301.jpeg", "type" => "image/jpeg", "bytes" => original.bytesize, "width" => 960, "height" => 1280, "original" => true },
+    assert_equal({ "kind" => "photo", "name" => "IMG_1301.jpeg", "type" => "image/jpeg", "bytes" => original.bytesize, "width" => 960, "height" => 1280, "seconds" => nil, "wave" => nil, "transcript" => nil, "original" => true },
       shown.except("id", "digest"))
 
     get "/api/v1/images/#{shown["digest"]}.webp"

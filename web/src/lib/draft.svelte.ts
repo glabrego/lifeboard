@@ -1,4 +1,5 @@
 import { keepDraft, readDraft } from "./conversations"
+import { Recording } from "./recording.svelte"
 import { Uploads, type Upload } from "./uploads.svelte"
 
 // The message being written in a channel. It outlives the screen, so the files
@@ -8,6 +9,8 @@ export class Draft {
   // Files that hadn't arrived when Lifeboard was closed. Only he can choose them again.
   readonly lost: string[]
   readonly files = new Uploads(() => this.keep())
+  // Sent by itself, and never kept on the device.
+  readonly voice = new Recording()
   key: string
 
   constructor(readonly channel: number) {

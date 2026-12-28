@@ -8,6 +8,7 @@
   import Bubble from "../parts/Bubble.svelte"
   import ChosenFiles from "../parts/ChosenFiles.svelte"
   import CommandList from "../parts/CommandList.svelte"
+  import RecordingBar from "../parts/RecordingBar.svelte"
 
   let { channel }: { channel: Channel } = $props()
 
@@ -25,6 +26,7 @@
 
   const draft = draftOf(id)
   const files = draft.files
+  const voice = draft.voice
   let sending = $state(false)
   let stopping = $state(false)
   let problem = $state(draft.lost.length ? `Não chegaram ao Lifeboard antes de ele fechar: ${draft.lost.join(", ")}. Escolha de novo.` : "")
@@ -38,6 +40,8 @@
 
   const online = $derived(!lifeboard.offline && lifeboard.copy?.assistant?.online !== false)
   const started = $derived(draft.text.trim() !== "" || files.list.length > 0)
+  // Without anything to send, the main button records.
+  const records = $derived(!started && !voice.active)
   const ready = $derived(started && files.list.every(({ state }) => state === "there"))
 
   $effect(() => lifeboard.follow())
@@ -60,6 +64,7 @@
     shape.observe(list)
     grow()
     return () => {
+      voice.leave()
       shape.disconnect()
       view?.removeEventListener("resize", fit)
       view?.removeEventListener("scroll", fit)
@@ -70,7 +75,8 @@
   const toEnd = () => { list.scrollTop = list.scrollHeight }
 
   // How much there is at the end to follow. What came of a suggestion doesn't count.
-  const amount = $derived(all.reduce((sum, { text, attachments, questions }) => sum + 1 + text.length + attachments.length + questions.length, channel.working ? 1 : 0))
+  const amount = $derived(all.reduce((sum, { text, speech, attachments, questions }) =>
+    sum + 1 + text.length + (speech === "failed" ? 1 : 0) + questions.length + attachments.reduce((sum, { transcript }) => sum + 1 + (transcript?.length ?? 0), 0), channel.working ? 1 : 0))
 
   // Follows the conversation, unless he is reading something above.
   $effect(() => {
@@ -101,6 +107,7 @@
   }
 
   function typed() {
+    voice.notice = voice.problem = ""
     draft.keep()
     grow()
   }
@@ -143,9 +150,24 @@
     }
   }
 
+  function record() {
+    problem = ""
+    voice.start()
+  }
+
+  // It can end after he left this screen.
+  async function sendVoice() {
+    const sent = await voice.send((message) => lifeboard.change("POST", `/api/v1/channels/${id}/messages`, message))
+    if (!sent || !list) return
+    atEnd = true
+    await tick()
+    toEnd()
+  }
+
   // They arrive as they are: nothing here resizes or converts them.
   function add(chosen: File[]) {
-    problem = lifeboard.offline ? "Sem conexão, não dá para adicionar arquivos." : files.add(chosen)
+    problem = lifeboard.offline ? "Sem conexão, não dá para adicionar arquivos." :
+      voice.active ? "Envie ou descarte o áudio antes de adicionar arquivos." : files.add(chosen)
   }
 
   function picked() {
@@ -202,21 +224,32 @@
     {/each}
     {#if channel.working}<p class="working" role="status">Dobby está trabalhando<i></i></p>{/if}
   </div>
-  <form onsubmit={(event) => { event.preventDefault(); send() }}>
+  <form onsubmit={(event) => { event.preventDefault(); if (voice.active) sendVoice(); else if (records) record(); else send() }}>
     {#if problem}<p class="problem" role="alert">{problem}</p>
-    {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois. Fotos e arquivos só com conexão.</p>
+    {:else if voice.state === "failed"}
+      <div class="failures" role="alert"><p class="problem">{voice.problem}</p><button type="button" onclick={sendVoice}>Tentar de novo</button></div>
+    {:else if voice.problem}<p class="problem" role="alert">{voice.problem}</p>
+    {:else if voice.notice}<p class="about" role="status">{voice.notice}</p>
+    {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois. Fotos, arquivos e áudios só com conexão.</p>
     {:else if !online}<p class="about">O Dobby está fora do ar. Ele recebe a mensagem quando voltar.</p>{/if}
     {#if files.list.length}<ChosenFiles {files} locked={sending} />{/if}
     <div>
       <CommandList bind:this={commands} {field} text={draft.text} {write} />
       <input type="file" multiple hidden bind:this={picker} onchange={picked}>
-      <button type="button" class="round add" aria-label="Adicionar fotos ou arquivos" disabled={lifeboard.offline} onclick={() => picker.click()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
-      <textarea bind:this={field} bind:value={draft.text} onpaste={pasted} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
-      {#if channel.working && !started}
-        <button type="button" class="round" aria-label="Parar" disabled={stopping || lifeboard.offline} onclick={stop}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v8H8z" fill="currentColor" /></svg></button>
+      {#if voice.active}
+        <button type="button" class="round add" aria-label="Descartar" disabled={voice.locked} onclick={() => voice.discard()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        <RecordingBar {voice} />
       {:else}
-        <button class="round main" aria-label="Enviar" disabled={!ready || sending || lifeboard.offline}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
+        <button type="button" class="round add" aria-label="Adicionar fotos ou arquivos" disabled={lifeboard.offline} onclick={() => picker.click()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
       {/if}
+      <textarea bind:this={field} bind:value={draft.text} hidden={voice.active} onpaste={pasted} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
+      {#if channel.working && records}
+        <button type="button" class="round" aria-label="Parar" disabled={stopping || lifeboard.offline} onclick={stop}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v8H8z" fill="currentColor" /></svg></button>
+      {/if}
+      <!-- The same button, so that it keeps the focus. -->
+      <button class="round main" aria-label={records ? "Gravar áudio" : "Enviar"} disabled={voice.active ? voice.state === "sending" || voice.state === "failed" : lifeboard.offline || sending || (records ? voice.state === "asking" : !ready)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={records ? "M12 4a2.5 2.5 0 0 0-2.5 2.5v5a2.5 2.5 0 0 0 5 0v-5A2.5 2.5 0 0 0 12 4zM6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3" : "M12 19V5M6 11l6-6 6 6"} /></svg>
+      </button>
     </div>
   </form>
 </div>

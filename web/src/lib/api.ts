@@ -36,7 +36,7 @@ export async function send<T = unknown>(method: Method, path: string, body?: unk
 }
 
 // Sends a file as it is. fetch doesn't say how much of it was sent.
-export function sendFile<T>(path: string, file: File, report: (part: number) => void, signal: AbortSignal): Promise<T> {
+export function sendFile<T>(path: string, file: File, report: (part: number) => void, signal: AbortSignal, more: Record<string, string> = {}): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
     let silence: ReturnType<typeof setTimeout>
@@ -60,6 +60,7 @@ export function sendFile<T>(path: string, file: File, report: (part: number) => 
     request.setRequestHeader("X-Lifeboard", "1")
     request.setRequestHeader("X-File-Name", encodeURIComponent(file.name))
     request.setRequestHeader("Content-Type", file.type || "application/octet-stream")
+    for (const [ name, value ] of Object.entries(more)) request.setRequestHeader(name, value)
     request.send(file)
     moved()
   })

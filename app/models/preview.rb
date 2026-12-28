@@ -1,4 +1,4 @@
-# The beginning of a text in one line, without the signs of Markdown. It
+# A text in one line, without the signs of Markdown, and its beginning. It
 # understands the same ones as web/src/lib/markdown.ts.
 module Preview
   LONGEST = 150
@@ -25,11 +25,11 @@ module Preview
     [ /\\([!-\/:-@\[-`{-~])/, '\1' ]
   ].freeze
 
-  def self.of(text)
-    SIGNS.reduce(cover(text).first(START)) { |left, (sign, words)| left.gsub(sign, words) }.squish.truncate(LONGEST, separator: " ", omission: "…")
-  end
+  # It is covered before the text is cut, or the end of a covered part could be left out.
+  def self.of(text) = words(cover(text, COVER).first(START)).truncate(LONGEST, separator: " ", omission: "…")
 
-  # Before cutting the text, or the end of a covered part could be left out.
-  def self.cover(text) = text.gsub(COVERED) { |whole| $~[:words] ? COVER : whole }
-  private_class_method :cover
+  def self.words(text) = SIGNS.reduce(text) { |left, (sign, words)| left.gsub(sign, words) }.squish
+
+  # Puts something in the place of what is covered.
+  def self.cover(text, cover) = text.gsub(COVERED) { |whole| $~[:words] ? cover : whole }
 end

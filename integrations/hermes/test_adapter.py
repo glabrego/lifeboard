@@ -10,7 +10,9 @@ import json
 import logging
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 from urllib.parse import quote
@@ -29,7 +31,32 @@ shutil.copytree(Path(__file__).parent, HOME / "plugins/lifeboard", ignore=shutil
     "plugins": {"enabled": ["lifeboard", "estufa"]},
     "streaming": {"enabled": True},
     "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}, "action_command": str(HOME / "fazer")}}},
+    # Hermes itself runs, with these in the place of the services.
+    "tts": {"provider": "papagaio", "providers": {"papagaio": {"type": "command", "command": f"{HOME}/falar {{input_path}} {{output_path}}"}}},
+    "stt": {"provider": "ouvido", "providers": {"ouvido": {"type": "command", "command": f"{HOME}/ouvir {{output_path}}"}}},
 }))
+# Silence for two seconds, and then a tone for two more, whatever the text is.
+TONE = HOME / "tom.mp3"
+subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "aevalsrc='0.5*sin(2*PI*440*t)*gte(t,2)':d=4", str(TONE)], check=True)
+(HOME / "falar").write_text("""#!/bin/sh
+cd "$(dirname "$0")"
+{ cat "$1"; echo; } >> faladas
+case "$(cat "$1")" in
+  *Falha*) exit 1 ;;
+  *Demora*) while [ ! -e falem ]; do sleep 0.05; done ;;
+esac
+cp tom.mp3 "$2"
+""")
+# Hears what the test wrote, or waits, or fails.
+(HOME / "ouvir").write_text("""#!/bin/sh
+cd "$(dirname "$0")"
+echo 1 >> ouvidas
+while [ -e barulho ]; do sleep 0.05; done
+[ -e surdo ] && exit 1
+cat dito > "$1"
+""")
+for name in ("falar", "ouvir"):
+    (HOME / name).chmod(0o700)
 # What runs when he taps a suggestion. Some of them wait for a file, to end when the test wants, and
 # one doesn't want to end.
 (HOME / "fazer").write_text("""#!/bin/sh
@@ -72,6 +99,7 @@ from agent.i18n import t
 from agent.skill_bundles import resolve_bundle_command_key
 from agent.skill_commands import resolve_skill_command_key
 from approval import clarify_gateway
+from gateway import run_inbound, run_inbound_transcription
 from gateway.config import Platform, load_gateway_config
 from gateway.platform_adapter import ClarifyCard, Media, Outbound
 from gateway.platform_registry import platform_registry
@@ -79,6 +107,8 @@ from gateway.platforms import base
 from gateway.session_ingress_media import capture_native_media
 from hermes_cli.commands import COMMAND_REGISTRY, is_gateway_known_command
 from hermes_cli.plugins import discover_plugins
+from speech.transcription import transcriber
+from tools import tts_tool
 
 OWNER = {"Tailscale-User-Login": "dona@example.com", "X-Lifeboard": "1"}
 
@@ -625,6 +655,317 @@ async def check_actions(transport, plugin, owner, channel, feed, received, resta
     plugin.logger.setLevel(level)
 
 
+async def check_voices(transport, plugin, adapter, owner, channel, feed, received, restart):
+    """What he says arrives as text, and what he hears is made once and never has what is covered."""
+    received.clear()
+    recordings = Path(__file__).parents[2] / "test/fixtures/voices"
+    logged, request, pause = [], transport._request, plugin.PAUSE
+    plugin.PAUSE = 0.1
+    plugin.logger.addHandler(handler := logging.Handler())
+    handler.emit = lambda record: logged.append(record.getMessage())
+    level = plugin.logger.level
+    plugin.logger.setLevel(logging.DEBUG)
+    # The real one could look for a model on the internet.
+    transcriber.transcribe_audio_local_fallback = lambda path, model=None: {"success": False, "error": "Made up"}
+
+    def lines(name):
+        return (HOME / name).read_text().splitlines() if (HOME / name).exists() else []
+
+    async def true(check, seconds=10):
+        async def look():
+            return check()
+        await until(look, seconds)
+
+    async def post(path, body=None):
+        answer = await owner.post(f"/api/v1/{path}", json=body)
+        assert answer.status_code in (201, 204), answer.text
+        return answer.json().get("id") if answer.content else None
+
+    async def write(text):
+        return await post(f"channels/{channel}/messages", {"text": text, "key": str(uuid.uuid4())})
+
+    async def record(words, name="safari.mp4"):
+        (HOME / "dito").write_text(words)
+        key = str(uuid.uuid4())
+        answer = await owner.put(f"/api/v1/attachments/{key}", content=(recordings / name).read_bytes(), headers={"X-File-Name": "voz", "X-Voice-Seconds": "1"})
+        assert answer.status_code == 201, answer.text
+        return await post(f"channels/{channel}/messages", {"text": "", "key": str(uuid.uuid4()), "attachments": [key]})
+
+    async def shown(message_id):
+        return next(message for message in (await feed())["messages"]["saved"] if message["id"] == int(message_id))
+
+    async def transcript_of(message_id):
+        return (await shown(message_id))["attachments"][0]["transcript"]
+
+    def answering(*answers, only=""):
+        """What happens to each request to some address, before Lifeboard gets it, or after it with ReadTimeout."""
+        left = list(answers)
+
+        async def follow(method, path, **options):
+            answer = left.pop(0) if left and method == "PUT" and path.endswith(only) else None
+            if isinstance(answer, int):
+                raise httpx.HTTPStatusError("", request=httpx.Request(method, URL), response=httpx.Response(answer))
+            result = await request(method, path, **options) if not isinstance(answer, httpx.ConnectError) else None
+            if answer:
+                raise answer
+            return result
+        transport._request = follow
+
+    # The words are under his voice before the turn starts, which doesn't look for them again.
+    for count, (name, mime_type, suffix) in enumerate((("safari.mp4", "audio/mp4", ".m4a"), ("chromium.webm", "audio/webm", ".webm")), 1):
+        said = f"Regar as plantas {count}"
+        message_id = await record(said, name)
+        await true(lambda: len(received) == count)
+        message = received[-1]
+        assert (message.kind, message.text, message.message_id, message.media[0].mime_type) == ("voice", "", str(message_id), mime_type), message
+        path = Path(message.media[0].path)
+        assert path.suffix == suffix and path.read_bytes() == (recordings / name).read_bytes(), path
+        assert await transcript_of(message_id) == said
+        copy = shutil.copy(path, HOME / f"copia{suffix}")
+        # Where the turn looks before it transcribes.
+        assert run_inbound_transcription._take_gate_transcript(copy) == said and len(lines("ouvidas")) == count
+
+    # Hermes repeats them in the conversation, as here, and that is left out. Once, and only that.
+    source, adapter.transport, bodies = adapter.build_source(chat_id="notas", chat_name="Notas", chat_type="dm", user_id="owner"), transport, []
+    echo = next(kind for kind in vars(run_inbound).values() if isinstance(kind, type) and "_echo_stt_transcripts" in vars(kind))._echo_stt_transcripts
+    last_id = max(message["id"] for message in (await feed())["messages"]["saved"])
+
+    async def written():
+        return [message["text"] for message in (await feed())["messages"]["saved"] if message["id"] > last_id]
+
+    assert await echo(None, adapter, source, ["Regar as plantas 2", "Regar as plantas 1"]) == 2
+    assert await written() == [] and not transport.echoes
+    assert await echo(None, adapter, source, ["Regar as plantas 2"]) == 1
+    assert len(await written()) == 1 and "Regar as plantas 2" in (await written())[0]
+    transport.echoes.append(("notas", "Oi"))
+    repeated = t("gateway.voice.transcript_echo_short", text="Oi")
+    for text in (f"{repeated} ", f"Você disse {repeated}", "Oi"):
+        await transport.send(Outbound("notas", text))
+    assert len(await written()) == 4 and not transport._is_echo("blog", repeated) and transport._is_echo("notas", repeated)
+    for _ in range(100):
+        transport.echoes.append(("notas", "Oi"))
+    assert len(transport.echoes) == plugin.ECHOES
+    transport.echoes.clear()
+
+    # While it listens, a stop, a tap and an answer to hear don't wait, and Lifeboard knows that it is there.
+    received.clear()
+    answer_id = (await transport.send(Outbound("notas", "Pronto"))).message_id
+    await request("POST", plugin.MESSAGES, json={"channel": "notas", "text": "", "questions": [
+        {"key": "action:voz", "text": "Fazer voz", "options": [{"label": "Fazer", "value": "muda-0"}]}]})
+    question = max((await feed())["messages"]["saved"], key=lambda message: message["id"])["questions"][0]
+    asked = []
+
+    async def count_requests(method, path, **options):
+        asked.append((method, path))
+        return await request(method, path, **options)
+
+    (HOME / "barulho").touch()
+    first = await write("Antes")
+    voice = await record("Comprar pão")
+    await true(lambda: len(lines("ouvidas")) == 3)
+    transport._request = count_requests
+    after = await write("Depois")
+    await post(f"channels/{channel}/stop")
+    await post(f"questions/{question['id']}/answer", {"option_id": question["options"][0]["id"]})
+    await post(f"messages/{answer_id}/speech")
+    await true(lambda: [message.text for message in received] == ["Antes", "/stop"] and "1 muda-0" in lines("feitas"))
+
+    async def spoken():
+        return any(file["kind"] == "voice" for file in (await shown(answer_id))["attachments"])
+    await until(spoken)
+    await true(lambda: asked.count(("GET", plugin.INBOX)) >= 3)
+    assert [(await shown(message_id))["state"] for message_id in (first, voice, after)] == ["delivered", "waiting", "waiting"]
+    assert await transcript_of(voice) is None
+    (HOME / "barulho").unlink()
+    await true(lambda: len(received) == 4)
+    assert [(message.text, message.kind) for message in received[2:]] == [("", "voice"), ("Depois", "text")], received
+    assert await transcript_of(voice) == run_inbound_transcription._take_gate_transcript(received[2].media[0].path) == "Comprar pão"
+    transport._request = request
+
+    # What can't be understood goes on, and he is told.
+    received.clear()
+    (HOME / "surdo").touch()
+    deaf = await record("Nada")
+    await true(lambda: received)
+    assert (received[-1].kind, len(received[-1].media), await transcript_of(deaf)) == ("voice", 1, "")
+    assert run_inbound_transcription._take_gate_transcript(received[-1].media[0].path) is None
+    (HOME / "surdo").unlink()
+    silent = await record("  ")
+    await true(lambda: len(received) == 2)
+    assert await transcript_of(silent) == ""
+    download = transport._download
+
+    async def lose(file):
+        raise OSError("Lost")
+    transport._download = lose
+    lost = await record("Nada")
+    await true(lambda: len(received) == 3)
+    transport._download = download
+    assert received[-1].text == "(O arquivo voz não pôde ser aberto.)" and await transcript_of(lost) == ""
+
+    # Lifeboard stops in the middle, or doesn't know what this is.
+    received.clear()
+    transport.echoes.clear()
+    answering(httpx.ConnectError(""), only="/transcript")
+    again = await record("De novo")
+    await true(lambda: received, 15)
+    await asyncio.sleep(0.5)
+    assert len(received) == 1 and await transcript_of(again) == "De novo" and len(transport.echoes) == 1
+    answering(404, only="/transcript")
+    await record("Versão antiga")
+    await true(lambda: len(received) == 2)
+    assert received[-1].kind == "voice" and len(transport.echoes) == 1
+    transport._request = request
+
+    # The wave, with a sound that starts silent and ends loud.
+    def sound(expression):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"aevalsrc='{expression}':d=4:s=8000", str(HOME / "som.wav")], check=True)
+        return plugin.wave_of(HOME / "som.wav")
+
+    assert sound("0.9*sin(2*PI*440*t)*gte(t,2)") == sound("0.01*sin(2*PI*440*t)*gte(t,2)") == "0" * 32 + "f" * 32
+    growing = sound("0.2*t*sin(2*PI*440*t)")
+    assert list(growing) == sorted(growing) and (growing[0], growing[-1]) == ("0", "f"), growing
+    assert sound("0") == "0" * 64
+
+    async def voice_of(message_id, seconds=10):
+        async def there():
+            message = await shown(message_id)
+            files = [file for file in message["attachments"] if file["kind"] == "voice"]
+            return files if files and message["speech"] is None else None
+        return (await until(there, seconds))[0]
+
+    async def speech_became(message_id, speech):
+        async def there():
+            return (await shown(message_id))["speech"] == speech
+        await until(there)
+
+    async def turn(*texts, outcome="success", stop=False):
+        """As Hermes does it: it says that it stopped typing before it sends the last text."""
+        voice = await record("Me conta")
+        await true(lambda: received and received[-1].message_id == str(voice))
+        async def delivered():
+            return (await shown(voice))["state"] == "delivered"
+        await until(delivered)
+        await transport.processing_started("notas", str(voice))
+        for text in texts[:-1]:
+            await transport.send(Outbound("notas", text, interim=True))
+        if stop:
+            await post(f"channels/{channel}/stop")
+            await true(lambda: received[-1].text == "/stop")
+            async def confirmed():
+                return not (await request("GET", plugin.INBOX)).json()["stops"]
+            await until(confirmed)
+        await transport.typing("notas", False, thread_id=None)
+        receipt = await transport.send(Outbound("notas", texts[-1]))
+        await transport.processing_finished("notas", str(voice), outcome)
+        await transport.typing("notas", False, thread_id=None)
+        return int(receipt.message_id)
+
+    # The end of a turn that he started by voice.
+    before = lines("faladas")
+    folders = set(Path(tempfile.gettempdir()).iterdir())
+    answer_id = await turn("Vou procurar", "Achei **duas**. Quem é? ||Sirius||\n\n- [nota](https://example.com/a)")
+    file = await voice_of(answer_id)
+    assert (file["type"], file["name"], file["seconds"], len(file["wave"]), file["transcript"]) == ("audio/mpeg", "resposta.mp3", 4, 64, None), file
+    assert set(file["wave"][:30]) == {"0"} and set(file["wave"][34:62]) <= {"e", "f"}, file["wave"]
+    assert (await owner.get(f"/api/v1/attachments/{file['id']}/original")).content == TONE.read_bytes()
+    said = " ".join(lines("faladas")[len(before):])
+    assert "Achei duas" in said and "nota" in said and not any(sign in said for sign in ("Sirius", "▒", "|", "*", "procurar")), said
+    await true(lambda: not transport.speeches)
+    assert not {path for path in Path(tempfile.gettempdir()).iterdir() if path.is_dir()} - folders
+
+    # Not when he stopped it, with the button or in any other way that ends it before its time.
+    for options in ({"outcome": "cancelled"}, {"stop": True}):
+        quiet = await turn("Parei", **options)
+        assert (await shown(quiet))["speech"] is None, options
+    # The next one is spoken again.
+    await voice_of(await turn("Voltei"))
+
+    # A failure is told, and he can ask again.
+    broken = int((await transport.send(Outbound("notas", "Falha sempre"))).message_id)
+    for _ in range(2):
+        await post(f"messages/{broken}/speech")
+        await speech_became(broken, "failed")
+        await true(lambda: not transport.speeches)
+    assert lines("faladas").count("Falha sempre") == 2
+    make = tts_tool.text_to_speech_tool
+    tts_tool.text_to_speech_tool = lambda text, output_path: json.dumps({"success": True, "file_path": "a.mp3", "file_paths": ["a.mp3", "b.mp3"]})
+    await post(f"messages/{broken}/speech")
+    await speech_became(broken, "failed")
+    tts_tool.text_to_speech_tool = make
+
+    # Without a wave it is still a voice.
+    wave_of, plugin.wave_of = plugin.wave_of, lambda path: 1 / 0
+    plain = int((await transport.send(Outbound("notas", "Sem desenho"))).message_id)
+    await post(f"messages/{plain}/speech")
+    file = await voice_of(plain)
+    assert (file["wave"], file["seconds"]) == (None, 4), file
+    plugin.wave_of = wave_of
+
+    # It is made once, however many times the delivery fails, and it is one voice.
+    for problems, address in (((httpx.ReadTimeout(""), 500, httpx.ConnectError("")), ""), ((500, httpx.ReadTimeout("")), "/speech")):
+        text = f"Uma vez só {len(lines('faladas'))}"
+        once = int((await transport.send(Outbound("notas", text))).message_id)
+        await post(f"messages/{once}/speech")
+
+        async def taken():
+            return (await shown(once))["speech"] in ("making", None)
+        await until(taken)
+        answering(*problems, only=address)
+        await voice_of(once, 20)
+        await true(lambda: not transport.speeches)
+        transport._request = request
+        assert lines("faladas").count(text) == 1 and len((await shown(once))["attachments"]) == 1
+
+    # One that never ends is given up. Messages go on arriving meanwhile.
+    longest, plugin.LONGEST_SPEECH = plugin.LONGEST_SPEECH, 1
+    slow = int((await transport.send(Outbound("notas", "Demora demais"))).message_id)
+    await post(f"messages/{slow}/speech")
+    await speech_became(slow, "making")
+    received.clear()
+    await write("Oi")
+    await true(lambda: received, 0.9)
+    await speech_became(slow, "failed")
+    plugin.LONGEST_SPEECH = longest
+    (HOME / "falem").touch()
+    await true(lambda: not transport.speeches)
+
+    # Hermes restarts in the middle of all of it. What he said comes again, and what he was going to hear failed.
+    await asyncio.sleep(0.2)
+    (HOME / "falem").unlink()
+    slow, waiting = [int((await transport.send(Outbound("notas", text))).message_id) for text in ("Demora 1", "Demora 2")]
+    for message_id in (slow, waiting):
+        await post(f"messages/{message_id}/speech")
+        await speech_became(message_id, "making")
+    # Not when it was Lifeboard that stopped.
+    await transport._start_over()
+    assert [(await shown(message_id))["speech"] for message_id in (slow, waiting)] == ["making", "making"]
+    received.clear()
+    (HOME / "barulho").touch()
+    count = len(lines("ouvidas"))
+    voice = await record("Depois de tudo")
+    await true(lambda: len(lines("ouvidas")) == count + 1)
+    transport = await restart()
+    for message_id in (slow, waiting):
+        await speech_became(message_id, "failed")
+    assert not received and await transcript_of(voice) is None
+    (HOME / "barulho").unlink()
+    (HOME / "falem").touch()
+    await true(lambda: received)
+    assert (received[0].message_id, await transcript_of(voice)) == (str(voice), "Depois de tudo")
+    assert "Demora 2" not in lines("faladas")
+    await post(f"messages/{waiting}/speech")
+    await voice_of(waiting)
+
+    # Only sizes and outcomes.
+    assert any("characters" in line for line in logged) and any("wasn't spoken" in line for line in logged), logged
+    for words in ("plantas", "pão", "Achei", "Falha", "Demora", "De novo"):
+        assert not any(words in line for line in logged), logged
+    plugin.logger.removeHandler(handler)
+    plugin.logger.setLevel(level)
+    plugin.PAUSE = pause
+
+
 async def main():
     discover_plugins()
     platform = load_gateway_config().platforms[Platform("lifeboard")]
@@ -787,12 +1128,14 @@ async def main():
 
         async def restart():
             nonlocal transport
-            before = {transport.listener, transport.teller, transport.runner}
+            before = {transport.listener, transport.teller, transport.runner, transport.speaker}
             await transport.disconnect()
             assert all(task.done() for task in before) and asyncio.all_tasks() <= others - before, asyncio.all_tasks()
             transport = factory.create(platform)
             assert await transport.connect(dispatch, report_failure=report_failure, is_reconnect=False)
+            return transport
 
+        await check_voices(transport, plugin, adapter, owner, channel["id"], feed, received, restart)
         await check_actions(transport, plugin, owner, channel["id"], feed, received, restart)
         assert not failures, failures
         await transport.disconnect()

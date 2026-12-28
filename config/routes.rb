@@ -21,11 +21,15 @@ Rails.application.routes.draw do
       end
       resources :attachments, only: %i[ update destroy ], param: :key
       get "attachments/:id/original", to: "attachments#original"
+      resources(:messages, only: []) { resource :speech, only: :create }
       resources(:questions, only: []) { resource :answer, only: :create }
       namespace :assistant do
         resource :inbox, only: %i[ show create update ], controller: "inbox"
-        resources :messages, only: %i[ create update destroy ]
+        resources :messages, only: %i[ create update destroy ] do
+          resource :speech, only: :update
+        end
         resources :attachments, only: :update, param: :key
+        put "attachments/:id/transcript", to: "transcripts#update"
         resources :attachments, only: :show
         resources :channels, only: :update, param: :key
         resource :commands, only: :update

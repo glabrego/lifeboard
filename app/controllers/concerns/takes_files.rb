@@ -13,7 +13,7 @@ module TakesFiles
 
   def update
     known = Attachment.find_by(device_key: params[:key])
-    attachment = known || Attachment::Upload.new(key: params[:key], name:, body: request.body, size: request.content_length&.to_i).save
+    attachment = known || Attachment::Upload.new(key: params[:key], name:, seconds:, wave: request.headers["X-Voice-Wave"], body: request.body, size: request.content_length&.to_i).save
     render json: attachment.to_device, status: known ? :ok : :created
   end
 
@@ -23,4 +23,7 @@ module TakesFiles
     rescue ArgumentError
       nil
     end
+
+    # Says that the file is a voice. What isn't a number is refused, like 0.
+    def seconds = request.headers["X-Voice-Seconds"]&.then { |seconds| Integer(seconds, 10, exception: false).to_i }
 end

@@ -17,8 +17,8 @@ events and the conversations with my assistant can be searched from any screen.
 - **Open-Meteo:** the weather for the next hours, in the last city of the weather
   line of the daily notes. It needs no account.
 - **Assistant:** optional. Conversations with [Hermes](https://github.com/NousResearch/hermes-agent),
-  which connects to Lifeboard through a [plugin](integrations/hermes), with photos and
-  files both ways. Its answers can also arrive as notifications.
+  which connects to Lifeboard through a [plugin](integrations/hermes), with photos,
+  files and voice both ways. Its answers can also arrive as notifications.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -162,6 +162,17 @@ the list when it connects, and again when it changes.
 Each photo or file can have up to 100 MB. The originals are deleted 30 days after they
 were sent, and a small copy of each photo stays. The reasons are in
 [0026](docs/decisions/0026-files-in-conversations.md).
+
+### Voice
+
+A voice that he records is transcribed by Hermes, on the same machine unless it is set to use a
+service, and the text shows under it. The answer to it can be heard too, when it takes up to about
+a minute. Any other answer of up to 10,000 characters has a button for that. **The text of what is
+spoken goes to the speech service set in Hermes**, in `tts`, except what is between `||`.
+
+It needs `ffmpeg` where Hermes runs. Leave `voice.auto_tts` of Hermes off, or each answer comes twice.
+The audio is deleted after 30 days, and the transcript stays. The reasons are in
+[0028](docs/decisions/0028-voice-messages.md).
 
 ### Suggestions with buttons
 
