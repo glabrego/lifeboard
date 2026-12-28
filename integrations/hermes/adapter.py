@@ -27,6 +27,8 @@ LONGEST = 90_000
 # What Hermes puts at the end of a text that is still growing.
 CURSOR = " \u2589"
 OTHER = "other"
+# How Hermes marks the choice it prefers. Here it is the main button.
+RECOMMENDED = " (Recommended)"
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
@@ -73,7 +75,9 @@ class LifeboardTransport:
             options = [{"label": label, "value": choice, "style": style or None} for label, choice, style in payload.actions]
         elif isinstance(payload, ClarifyCard) and not payload.multi_select:
             key = f"clarify:{payload.clarify_id}"
-            options = [{"label": choice, "value": str(index)} for index, choice in enumerate(payload.choices)]
+            text = self._without_hint(text)
+            options = [{"label": choice.removesuffix(RECOMMENDED), "value": str(index), "style": "primary" if choice.endswith(RECOMMENDED) else None}
+                       for index, choice in enumerate(payload.choices)]
             options.append({"label": "Outra resposta", "value": OTHER})
         elif isinstance(payload, ClarifyCard):
             text = self._as_text(text, payload)
@@ -191,6 +195,11 @@ class LifeboardTransport:
                 await self._say(channel, "Pode escrever a resposta.")
             return accepted
         return resolve_gateway_clarify(card.clarify_id, card.choices[int(value)])
+
+    def _without_hint(self, text):
+        # Hermes explains how to answer by writing, and here there are buttons.
+        from agent.i18n import t
+        return text.removesuffix(t("gateway.clarify.skip_hint")).rstrip()
 
     def _as_text(self, text, card):
         from approval.clarify_gateway import mark_awaiting_text

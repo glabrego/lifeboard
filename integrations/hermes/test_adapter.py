@@ -26,6 +26,7 @@ shutil.copytree(Path(__file__).parent, HOME / "plugins/lifeboard", ignore=shutil
     "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}}}},
 }))
 
+from agent.i18n import t
 from approval import clarify_gateway
 from gateway.config import Platform, load_gateway_config
 from gateway.platform_adapter import ClarifyCard, Media, Outbound
@@ -96,11 +97,15 @@ async def main():
 
         # Buttons, answered by him and seen by who asked.
         authority = {"requester_id": "owner", "requester_name": "Guilherme", "chat_type": "dm", "approvers": []}
-        for number, label, expected in ((1, "Publicar", "Publicar"), (2, "Outra resposta", None)):
-            entry = clarify_gateway.register(f"c{number}", "session", "Posso?", ["Publicar", "Ainda não"], authority=authority)
-            card = ClarifyCard("session", f"c{number}", ("Publicar", "Ainda não"), False)
-            assert (await transport.send(Outbound("notas", "Posso?", payload=card))).success
-            question = (await last())["question"]
+        for number, label, expected in ((1, "Publicar", "Publicar (Recommended)"), (2, "Outra resposta", None)):
+            choices = ["Publicar (Recommended)", "Ainda não"]
+            entry = clarify_gateway.register(f"c{number}", "session", "Posso?", choices, authority=authority)
+            card = ClarifyCard("session", f"c{number}", tuple(choices), False)
+            assert (await transport.send(Outbound("notas", f"Posso?\n{t('gateway.clarify.skip_hint')}", payload=card))).success
+            shown = await last()
+            question = shown["question"]
+            assert shown["text"] == "Posso?", shown
+            assert [option["style"] for option in question["options"]] == ["primary", None, None]
             option = next(option for option in question["options"] if option["label"] == label)
             answer = await owner.post(f"/api/v1/questions/{question['id']}/answer", json={"option_id": option["id"]})
             assert answer.status_code == 204, answer.text
