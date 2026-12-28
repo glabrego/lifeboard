@@ -14,6 +14,8 @@ events can be searched from any screen.
   to undo that.
 - **Google Calendar:** optional. Lifeboard reads events every five minutes, and
   changes them in Google when asked to.
+- **Open-Meteo:** the weather for the next hours, in the last city of the weather
+  line of the daily notes. It needs no account.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -51,6 +53,9 @@ API to it. The client is `made-up-client` and the secret `made-up-secret`.
 bundle exec ruby test/support/fake_google.rb 3600
 LIFEBOARD_GOOGLE_URL=http://127.0.0.1:3600 bin/rails server
 ```
+
+The weather has one too: `test/support/fake_weather.rb`, with
+`LIFEBOARD_WEATHER_URL`.
 
 ## Running it with real data
 

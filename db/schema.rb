@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_233000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_003000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -52,6 +52,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_233000) do
     t.integer "record_id", null: false
     t.boolean "deleted", default: false, null: false
     t.index ["record_type", "record_id"], name: "index_changes_on_record_type_and_record_id", unique: true
+  end
+
+  create_table "cities", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "country", null: false
+    t.float "latitude", null: false
+    t.float "longitude", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name", "country"], name: "index_cities_on_name_and_country", unique: true
   end
 
   create_table "coffees", force: :cascade do |t|
@@ -110,6 +120,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_233000) do
     t.integer "odometer_km"
     t.decimal "km_per_liter", precision: 5, scale: 1
     t.index ["log_entry_id"], name: "index_fill_ups_on_log_entry_id", unique: true
+  end
+
+  create_table "forecast_hours", force: :cascade do |t|
+    t.integer "city_id", null: false
+    t.datetime "starts_at", null: false
+    t.float "temperature_c", null: false
+    t.integer "rain_chance", null: false
+    t.float "rain_mm", null: false
+    t.integer "weather_code", null: false
+    t.index ["city_id", "starts_at"], name: "index_forecast_hours_on_city_id_and_starts_at", unique: true
   end
 
   create_table "google_accounts", force: :cascade do |t|
@@ -250,6 +270,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_233000) do
   add_foreign_key "event_edits", "calendars"
   add_foreign_key "events", "calendars"
   add_foreign_key "fill_ups", "log_entries"
+  add_foreign_key "forecast_hours", "cities"
   add_foreign_key "log_card_images", "images"
   add_foreign_key "log_card_images", "log_cards"
   add_foreign_key "log_cards", "log_entries"

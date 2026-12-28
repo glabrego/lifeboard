@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable } from "dexie"
+import type { Forecast } from "./weather"
 
 // A day of the daily log.
 export interface Day { id: number, date: string, weather: string | null, day_off: boolean }
@@ -141,6 +142,8 @@ export interface Copy {
   failing: boolean
   vault: string
   google: { read_at: string | null, failing: boolean }
+  // Null without a city, and missing in older copies.
+  forecast?: Forecast | null
   // Null when no folder was chosen for it, and missing in older copies.
   backup?: { read_at: string | null, failing: boolean } | null
 }

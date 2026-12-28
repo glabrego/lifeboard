@@ -5,6 +5,9 @@ production:
   read_google:
     class: ReadGoogleJob
     schedule: every 5 minutes
+  read_forecast:
+    class: ReadForecastJob
+    schedule: every 10 minutes
   back_up:
     class: BackUpJob
     schedule: every hour at minute 20

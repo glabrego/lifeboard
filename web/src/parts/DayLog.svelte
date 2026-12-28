@@ -9,6 +9,7 @@
   import Card from "./Card.svelte"
   import TaskList from "./TaskList.svelte"
   import EntryText from "./EntryText.svelte"
+  import Weather from "./Weather.svelte"
 
   let { date }: { date: string } = $props()
 
@@ -35,7 +36,11 @@
 </div>
 
 <h1>{heading(date, today)}</h1>
-{#if day?.weather}<p class="lead">{day.weather}</p>{/if}
+{#if date === today}
+  <Weather line={day?.weather} />
+{:else if day?.weather}
+  <p class="lead">{day.weather}</p>
+{/if}
 
 {#if date === today}
   <a class="open-tasks" href="/tarefas">{events ? `${count(events, "compromisso", "compromissos")} · ${open ? count(open, "tarefa", "tarefas") : "nenhuma tarefa"}` : open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
