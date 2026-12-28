@@ -2,7 +2,7 @@ import { flushSync } from "svelte"
 
 export type Route =
   | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "missing" }
-  | { screen: "coffee" | "workout", id: number }
+  | { screen: "coffee" | "workout" | "event", id: number }
   | { screen: "day", date: string }
 
 export function match(path: string): Route {
@@ -14,6 +14,8 @@ export function match(path: string): Route {
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
   if (day) return { screen: "day", date: day[1]! }
+  const event = path.match(/^\/compromissos\/(\d+)$/)
+  if (event) return { screen: "event", id: Number(event[1]) }
   const item = path.match(/^\/(cafes|treinos)\/(\d+)$/)
   return item ? { screen: item[1] === "cafes" ? "coffee" : "workout", id: Number(item[2]) } : { screen: "missing" }
 }
@@ -23,6 +25,9 @@ export function match(path: string): Route {
 export function direction(from: string, to: string): "in" | "out" | "across" {
   const [ a, b ] = [ from, to ].map((path) => path === "/" ? "today" : match(path).screen === "day" ? path : "")
   if (a && b) return b > a ? "in" : "out" // "today" sorts after any date.
+  // Events are listed with the tasks.
+  if (from === "/tarefas" && match(to).screen === "event") return "in"
+  if (to === "/tarefas" && match(from).screen === "event") return "out"
   if (from !== "/" && to.startsWith(`${from}/`)) return "in"
   if (to !== "/" && from.startsWith(`${to}/`)) return "out"
   return "across"

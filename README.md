@@ -4,13 +4,16 @@ A dashboard of my life. It runs on my own machine, collects its own data, and
 opens instantly on any of my devices, even offline.
 
 It shows my daily log, tasks, workouts and coffee, read from the notes of an
-Obsidian vault, and searches the log and the tasks from any screen.
+Obsidian vault, and events from Google Calendar. The log, the tasks and the
+events can be searched from any screen.
 
 ## How it works
 
 - **Obsidian vault:** the source of truth. Lifeboard reads the notes every
   minute and imports what changed. It only writes to them to complete a task, or
   to undo that.
+- **Google Calendar:** optional. Lifeboard reads events every five minutes, and
+  changes them in Google when asked to.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -41,6 +44,14 @@ npx playwright install chromium webkit
 npm run build && npm run test:browser
 ```
 
+To try the calendar without a Google account, run a made-up one and point the
+API to it. The client is `made-up-client` and the secret `made-up-secret`.
+
+```sh
+bundle exec ruby test/support/fake_google.rb 3600
+LIFEBOARD_GOOGLE_URL=http://127.0.0.1:3600 bin/rails server
+```
+
 ## Running it with real data
 
 ```sh
@@ -61,6 +72,25 @@ Changes are accepted only from one Tailscale login. Add it to the same file, as
 `LIFEBOARD_OWNER=login`. Without it, Lifeboard only shows data.
 
 After updating the code, run `bin/install` again and restart `bin/serve`.
+
+## Connecting Google Calendar
+
+It needs `LIFEBOARD_OWNER`, and a client of your own in
+[Google Cloud](https://console.cloud.google.com):
+
+1. Create a project and enable the **Google Calendar API** in it.
+2. In **Google Auth Platform**, fill in the branding, choose **External** as the
+   audience, and publish the app. In testing, the permission expires every seven
+   days. It doesn't need verification for your own use.
+3. In **Clients**, create one of type **Web application**. Under **Authorized
+   redirect URIs**, add the address shown in Lifeboard, in the Aparelho tab:
+   `https://machine.tailnet.ts.net:8443/api/v1/google/callback`.
+4. Copy the client ID and the client secret to the same tab, save, and authorize.
+   Google warns that the app isn't verified, because it is yours. Allow both
+   permissions.
+
+The main calendar and the ones shared only as free or busy are followed from the
+start. The others can be chosen in the same place.
 
 ## Adding data
 

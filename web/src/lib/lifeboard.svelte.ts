@@ -3,6 +3,7 @@ import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
 import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
+import { withEdits, type Appointment } from "./events"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
 import { Outdated, sync } from "./sync"
@@ -19,8 +20,10 @@ class Lifeboard {
   coffees = $state.raw<Coffee[]>([])
   brews = $state.raw<Brew[]>([])
   tasks = $state.raw<ProjectTask[]>([])
+  events = $state.raw<Appointment[]>([])
   copy = $state.raw<Copy>()
   today = $state(isoDate(new Date()))
+  now = $state(Date.now())
   offline = $state(false)
   syncing = $state(false)
   images = $state.raw<Progress>()
@@ -58,6 +61,10 @@ class Lifeboard {
       this.#watch(() => db.transaction("r", db.projects, db.tasks, () =>
         Promise.all([ db.projects.toArray(), db.tasks.toArray() ])), ([ projects, tasks ]) => {
         this.tasks = withProjects(tasks, projects)
+      }),
+      this.#watch(() => db.transaction("r", db.calendars, db.events, db.event_edits, () =>
+        Promise.all([ db.events.toArray(), db.calendars.toArray(), db.event_edits.toArray() ])), ([ events, calendars, edits ]) => {
+        this.events = withEdits(events, calendars, edits)
       }),
       this.#watch(() => db.state.get("copy"), (copy) => { this.copy = copy })
     ])
@@ -168,6 +175,7 @@ class Lifeboard {
     // never changes while it is being read.
     if (this.#newVersion) return location.reload()
     this.today = isoDate(new Date())
+    this.now = Date.now()
     this.refresh()
   }
 

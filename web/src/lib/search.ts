@@ -1,12 +1,13 @@
 import { dayAndYear } from "./dates"
 import type { Card } from "./db"
+import type { Appointment } from "./events"
 import { dayPath, tagName, type LogDay } from "./log"
 import { noteUrl, parseBlocks, parseInline, plain, type Inline } from "./markdown"
 import { withoutTags, type ProjectTask } from "./tasks"
 
 // What can be searched, with the name of its filter. To add a type, name it
 // here, write a function like logItems, and call it in Search.svelte.
-export const TYPES = { log: "Log", tasks: "Tarefas" }
+export const TYPES = { log: "Log", tasks: "Tarefas", events: "Compromissos" }
 export type Type = keyof typeof TYPES
 
 export interface Item {
@@ -46,6 +47,28 @@ export function taskItems(tasks: ProjectTask[], today: string, vault: string): I
     name: task.project.name,
     texts: [ visible(task.text, withoutTags), visible(task.description ?? "", withoutTags) ].filter(Boolean),
     href: noteUrl(vault, task.project.name)
+  }))
+}
+
+// The events, in order of date. Days of a series that say the same are only one
+// result, the next of them or else the last, or a meeting of every week would
+// bury everything else.
+export function eventItems(events: Appointment[], today: string): Item[] {
+  const chosen = new Map<string, Appointment>()
+  for (const event of events) {
+    // There is nothing to find in a time that is only busy.
+    if (event.busy && !event.edits.series && !event.edits.day) continue
+    const { calendar_id, series_id } = event.event
+    const key = event.repeats ? JSON.stringify([ calendar_id, series_id, event.title, event.location, event.note ]) : String(event.id)
+    const other = chosen.get(key)
+    if (!other || other.lastDate < today) chosen.set(key, event)
+  }
+  return [ ...chosen.values() ].map(({ id, title, location, note, date, lastDate, time, calendar, repeats }) => ({
+    type: "events", id, ahead: lastDate >= today, date,
+    about: `Compromisso em ${dayAndYear(date, today)}${time ? `, ${time}` : ""}${repeats ? ", se repete" : ""}`,
+    name: calendar,
+    texts: [ oneLine(title), oneLine(location ?? ""), visible(note ?? "", withoutTags) ].filter(Boolean),
+    href: `/compromissos/${id}`
   }))
 }
 

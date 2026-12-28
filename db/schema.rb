@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_233000) do
   create_table "brews", force: :cascade do |t|
     t.integer "coffee_id", null: false
     t.integer "position", null: false
@@ -33,6 +33,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
     t.index ["brewed_on"], name: "index_brews_on_brewed_on"
     t.index ["coffee_id", "position"], name: "index_brews_on_coffee_id_and_position", unique: true
     t.index ["coffee_id"], name: "index_brews_on_coffee_id"
+  end
+
+  create_table "calendars", force: :cascade do |t|
+    t.string "external_id", null: false
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.boolean "followed", default: false, null: false
+    t.string "sync_token"
+    t.datetime "read_in_full_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_id"], name: "index_calendars_on_external_id", unique: true
   end
 
   create_table "changes", force: :cascade do |t|
@@ -64,6 +76,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
     t.index ["note_id"], name: "index_days_on_note_id", unique: true
   end
 
+  create_table "event_edits", force: :cascade do |t|
+    t.integer "calendar_id", null: false
+    t.string "series_id", null: false
+    t.string "external_id", default: "", null: false
+    t.string "title"
+    t.string "location"
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["calendar_id", "series_id", "external_id"], name: "index_event_edits_on_calendar_id_and_series_id_and_external_id", unique: true
+  end
+
+  create_table "events", force: :cascade do |t|
+    t.integer "calendar_id", null: false
+    t.string "external_id", null: false
+    t.string "series_id", null: false
+    t.string "title"
+    t.datetime "starts_at", null: false
+    t.datetime "ends_at", null: false
+    t.boolean "all_day", default: false, null: false
+    t.string "location"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["calendar_id", "external_id"], name: "index_events_on_calendar_id_and_external_id", unique: true
+  end
+
   create_table "fill_ups", force: :cascade do |t|
     t.integer "log_entry_id", null: false
     t.decimal "liters", precision: 6, scale: 2, null: false
@@ -72,6 +110,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
     t.integer "odometer_km"
     t.decimal "km_per_liter", precision: 5, scale: 1
     t.index ["log_entry_id"], name: "index_fill_ups_on_log_entry_id", unique: true
+  end
+
+  create_table "google_accounts", force: :cascade do |t|
+    t.text "client_id"
+    t.text "client_secret"
+    t.text "refresh_token"
+    t.string "state_digest"
+    t.text "code_verifier"
+    t.datetime "state_expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
   end
 
   create_table "images", force: :cascade do |t|
@@ -198,6 +247,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_230000) do
   add_foreign_key "brews", "coffees"
   add_foreign_key "coffees", "notes"
   add_foreign_key "days", "notes"
+  add_foreign_key "event_edits", "calendars"
+  add_foreign_key "events", "calendars"
   add_foreign_key "fill_ups", "log_entries"
   add_foreign_key "log_card_images", "images"
   add_foreign_key "log_card_images", "log_cards"

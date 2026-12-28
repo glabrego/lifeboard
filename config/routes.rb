@@ -5,6 +5,13 @@ Rails.application.routes.draw do
     namespace :v1 do
       resources :changes, only: :index
       resources(:tasks, only: []) { resource :completion, only: %i[ create destroy ] }
+      resource :google, only: %i[ show update destroy ], controller: "google" do
+        post :authorize
+        post :read
+        get :callback
+      end
+      resources :calendars, only: :update
+      resources :events, only: %i[ show update ]
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false
     end
     match "*path", to: "base#not_found", via: :all

@@ -205,6 +205,38 @@ main { display: flow-root; }
 @keyframes turn { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .check[aria-busy="true"]::before { animation: none; border-style: dashed; } }
 
+h3 { display: flex; justify-content: space-between; gap: 1rem; font: 500 .8125rem var(--mono); margin: 1.25rem 0 .25rem; }
+h3 span { color: var(--graphite); font-weight: 400; }
+.events a { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); padding: .6rem 0; text-decoration: none; overflow-wrap: break-word; }
+.events div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 .75rem; }
+.events a:active { opacity: .55; }
+.events li + li { border-top: 1px solid var(--hair); }
+.events span { font: .8125rem/1.8 var(--mono); color: var(--graphite); }
+.events strong { font-weight: 500; }
+.events .ended strong { font-weight: 400; color: var(--graphite); }
+.next, .google details { margin-top: .5rem; border-top: 1px solid var(--hair); }
+.next > summary, .google summary { padding: .8rem 0; font: .8125rem var(--mono); color: var(--graphite); cursor: pointer; }
+
+.fields { display: grid; gap: 1rem; max-width: 26rem; margin: 1rem 0 1.75rem; }
+.fields label { display: grid; gap: .35rem; font-size: .9375rem; }
+.fields .notice, .fields .actions { margin-top: 0; }
+.fields .about { margin-top: -.5rem; }
+fieldset { border: 0; }
+legend { font-size: .9375rem; }
+label.choice { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; font-size: 1rem; }
+.choice input { flex: none; width: 1.25rem; height: 1.25rem; accent-color: var(--ink); }
+.fields label:not(.choice) input, .fields textarea, .google li > input {
+  width: 100%; min-width: 0; min-height: 2.75rem; padding: .55rem .75rem; border: 1px solid var(--soft); border-radius: 8px;
+  background: none; color: inherit; font: 1rem/1.4 var(--sans); resize: vertical;
+}
+.fields ::placeholder { color: var(--graphite); opacity: 1; }
+.actions:has(button + button) { display: flex; flex-wrap: wrap; gap: .5rem; }
+button.main { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+button:disabled { opacity: .45; cursor: default; }
+.google li { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); align-items: center; gap: .25rem 0; padding: .5rem 0; }
+.google li small { grid-column: 2; }
+.address { margin-top: .5rem; font: .875rem/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
+
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }

@@ -29,6 +29,13 @@ module Lifeboard
     # The Tailscale login that can change things. Without it, nobody can.
     config.x.owner = ENV["LIFEBOARD_OWNER"].presence
 
+    # Tests use a made-up Google, at another address.
+    google = ENV["LIFEBOARD_GOOGLE_URL"].presence
+    config.x.google.authorize_url = "#{google || "https://accounts.google.com"}/o/oauth2/v2/auth"
+    config.x.google.token_url = "#{google || "https://oauth2.googleapis.com"}/token"
+    config.x.google.revoke_url = "#{google || "https://oauth2.googleapis.com"}/revoke"
+    config.x.google.calendar_url = "#{google || "https://www.googleapis.com"}/calendar/v3"
+
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 

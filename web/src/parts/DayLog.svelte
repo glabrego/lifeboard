@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { count } from "../lib/coffee"
   import { heading, shortDate } from "../lib/dates"
+  import { eventsOn } from "../lib/events"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { dayPath, neighbours } from "../lib/log"
   import { doneOn, isDayOff, openTasks } from "../lib/tasks"
@@ -17,6 +19,7 @@
   const next = $derived(after?.date ?? (date < today ? today : undefined))
 
   const open = $derived(date === today ? openTasks(lifeboard.tasks, today, isDayOff(today, day)).total : 0)
+  const events = $derived(date === today ? eventsOn(lifeboard.events, today).length : 0)
   const done = $derived(date < today ? doneOn(lifeboard.tasks, date) : [])
 
   function choose(event: Event & { currentTarget: HTMLInputElement }) {
@@ -35,7 +38,7 @@
 {#if day?.weather}<p class="lead">{day.weather}</p>{/if}
 
 {#if date === today}
-  <a class="open-tasks" href="/tarefas">{open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
+  <a class="open-tasks" href="/tarefas">{events ? `${count(events, "compromisso", "compromissos")} · ${open ? count(open, "tarefa", "tarefas") : "nenhuma tarefa"}` : open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
 {/if}
 
 <section aria-label="Log do dia">
