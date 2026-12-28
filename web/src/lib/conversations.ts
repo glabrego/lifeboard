@@ -27,8 +27,8 @@ export function dayName(date: string, today: string): string {
 }
 
 // The words of a message in one line, for the list and the search.
-export function oneLine(text: string): string {
-  return parseBlocks(text).map((block) =>
+export function oneLine(text: string, growing = false): string {
+  return parseBlocks(text, growing).map((block) =>
     "code" in block ? block.code : plain("item" in block ? block.item : "quote" in block ? block.quote : block.text)).join(" ").replace(/\s+/g, " ").trim()
 }
 
