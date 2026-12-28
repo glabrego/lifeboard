@@ -306,8 +306,9 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .suggestions li + li { border-top: 1px solid var(--hair); }
 .suggestions li[aria-selected="true"] { background: var(--hair); }
 .suggestions li:active { opacity: .55; }
-.suggestions strong { font: 500 .9375rem var(--mono); }
-.suggestions em { grid-column: 3; font: normal .75rem var(--mono); color: var(--graphite); }
+/* With their own line height, or the rows would grow when the font arrives, and the marked one leave the sight. */
+.suggestions strong { font: 500 .9375rem/1.25rem var(--mono); }
+.suggestions em { grid-column: 3; font: normal .75rem/1.25rem var(--mono); color: var(--graphite); }
 .suggestions p { grid-column: 1 / -1; font-size: .875rem; color: var(--graphite); }
 .suggestions strong, .suggestions small, .suggestions p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .round { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
