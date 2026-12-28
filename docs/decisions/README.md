@@ -25,3 +25,4 @@ for how these records work.
 | [0018](0018-search-on-the-device.md) | Search on the device, from every screen | Accepted |
 | [0019](0019-complete-tasks-in-the-vault.md) | Complete tasks in the vault | Accepted |
 | [0020](0020-calendars-from-google.md) | Show and edit events from Google Calendar | Accepted |
+| [0021](0021-daily-backups.md) | Copy the database every day to a synced folder | Accepted |

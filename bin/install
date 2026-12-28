@@ -14,7 +14,7 @@ mkdir -p "$config"
 
 if [ ! -f "$config/root_key" ]; then
   openssl rand -hex 32 > "$config/root_key"
-  echo "Root key created at $config/root_key. Keep a copy somewhere safe, away from the database backups."
+  echo "Root key created at $config/root_key. Keep a copy in a password manager: bin/root-key copy"
 fi
 
 if [ ! -f "$config/lifeboard.env" ]; then

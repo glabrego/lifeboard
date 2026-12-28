@@ -3,6 +3,8 @@ require "active_support/core_ext/integer/time"
 Rails.application.configure do
   Lifeboard::Paths.ensure_outside!(Lifeboard::Paths.data_dir, project: Rails.root)
 
+  Lifeboard::Paths.ensure_outside!(ENV["LIFEBOARD_BACKUP_DIR"], project: Rails.root) if ENV["LIFEBOARD_BACKUP_DIR"].present?
+
   config.secret_key_base = Lifeboard::RootKey.derive("secret_key_base")
   config.active_record.encryption.primary_key = Lifeboard::RootKey.derive("active_record_primary_key")
   config.active_record.encryption.deterministic_key = Lifeboard::RootKey.derive("active_record_deterministic_key")

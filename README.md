@@ -62,8 +62,7 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3400
 
 `bin/install` creates the settings and the root key in `~/.config/lifeboard`.
 The database lives in `~/.local/share/lifeboard`. Both are outside this folder,
-and the application refuses to start if the database isn't. Keep a copy of the
-root key away from the database backups.
+and the application refuses to start if the database isn't.
 
 Tasks of work can be left out on weekends and holidays. Add the name of their
 area to `~/.config/lifeboard/lifeboard.env`, as `LIFEBOARD_WORK_AREA=Name`.
@@ -72,6 +71,24 @@ Changes are accepted only from one Tailscale login. Add it to the same file, as
 `LIFEBOARD_OWNER=login`. Without it, Lifeboard only shows data.
 
 After updating the code, run `bin/install` again and restart `bin/serve`.
+
+## Backups
+
+Add a folder that is synced elsewhere to `~/.config/lifeboard/lifeboard.env`, as
+`LIFEBOARD_BACKUP_DIR=/path/to/folder`. Lifeboard copies the database to it once a
+day. The root key isn't included, so keep it in a password manager:
+
+```sh
+bin/root-key copy     # to the clipboard, for 90 seconds
+bin/root-key check    # compares the saved copy with the key in use
+```
+
+To restore on a new machine, run `bin/root-key save` before `bin/install`. Then,
+with Lifeboard stopped:
+
+```sh
+bin/restore /path/to/folder/lifeboard-2030-01-10.sqlite3.gz
+```
 
 ## Connecting Google Calendar
 

@@ -18,6 +18,13 @@
     return kept === total ? `Imagens completas: ${total}.` : `Imagens: ${kept} de ${total}. O resto baixa com o Lifeboard aberto e com conexão.`
   })
 
+  const backup = $derived.by(() => {
+    const made = lifeboard.copy?.backup
+    if (!made) return "O servidor ainda não guarda uma cópia do banco em outro lugar."
+    const last = made.read_at ? `Última cópia do banco: ${dateTime(made.read_at)}.` : "Nenhuma cópia do banco feita ainda."
+    return made.failing ? `${last} A tentativa mais recente falhou, e o Lifeboard tenta de novo a cada hora.` : last
+  })
+
   function leave() {
     if (confirm("Apagar os dados deste aparelho? Para ver de novo, vai precisar de conexão.")) lifeboard.leave()
   }
@@ -43,6 +50,13 @@
 </section>
 
 <GoogleAgenda />
+
+{#if lifeboard.copy && !lifeboard.left}
+  <section>
+    <h2>Backup</h2>
+    <p>{backup}</p>
+  </section>
+{/if}
 
 <section>
   <h2>No iPhone</h2>

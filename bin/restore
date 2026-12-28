@@ -1,0 +1,31 @@
+#!/bin/bash
+# Puts a backup in the place of the database. Stop bin/serve first. The current
+# database is kept in a folder next to it.
+#
+#   bin/restore /path/to/lifeboard-2030-01-10.sqlite3.gz
+set -euo pipefail
+[ $# -eq 1 ] && [ -f "$1" ] || { echo "Usage: bin/restore /path/to/lifeboard-date.sqlite3.gz" >&2; exit 1; }
+data="${LIFEBOARD_DATA_DIR:-$HOME/.local/share/lifeboard}"
+database="$data/production.sqlite3"
+umask 077
+mkdir -p "$data"
+
+if curl -s -o /dev/null "http://127.0.0.1:${PORT:-3400}/up"; then
+  echo "Lifeboard is running. Stop it first." >&2; exit 1
+fi
+
+restored="$data/restored.sqlite3"
+trap 'rm -f "$restored"' EXIT
+gzip -dc "$1" > "$restored"
+[ "$(sqlite3 "$restored" 'PRAGMA integrity_check')" = ok ] || { echo "This backup is damaged. Nothing changed." >&2; exit 1; }
+# With a new identity, devices start their copy over instead of mixing the two.
+sqlite3 "$restored" "DELETE FROM settings WHERE name = 'epoch'"
+
+if [ -f "$database" ]; then
+  before="$data/before-restore-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$before"
+  for file in "$database" "$database-wal" "$database-shm"; do [ ! -f "$file" ] || mv "$file" "$before/"; done
+  echo "The previous database is in $before"
+fi
+mv "$restored" "$database"
+echo "Restored. Start it with bin/serve"
