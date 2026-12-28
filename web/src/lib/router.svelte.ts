@@ -1,7 +1,7 @@
 import { flushSync } from "svelte"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "tasks" | "device" | "missing" }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "missing" }
   | { screen: "coffee" | "workout", id: number }
   | { screen: "day", date: string }
 
@@ -10,6 +10,7 @@ export function match(path: string): Route {
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/treinos") return { screen: "workouts" }
   if (path === "/tarefas") return { screen: "tasks" }
+  if (path === "/busca") return { screen: "search" }
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
   if (day) return { screen: "day", date: day[1]! }
@@ -34,6 +35,9 @@ class Router {
   #scroll = new Map<string, number>()
   #entry = ""
 
+  // Identifies this visit to a screen, also after going back to it.
+  get entry() { return this.#entry }
+
   start() {
     history.scrollRestoration = "manual"
     this.#entry = history.state?.entry ?? this.#newEntry("replaceState", location.pathname)
@@ -42,17 +46,30 @@ class Router {
       this.#scroll.set(this.#entry, scrollY)
       this.#entry = event.state?.entry ?? ""
       // Swiping back on an iPhone already animates the change.
-      this.#show(location.pathname, this.#scroll.get(this.#entry) ?? 0, !event.hasUAVisualTransition)
+      this.#show(location.pathname, () => this.#top(this.#scroll.get(this.#entry) ?? 0), !event.hasUAVisualTransition)
     })
     document.addEventListener("click", (event) => this.#follow(event))
   }
 
-  go(path: string) {
+  // The hash is an element to show in the new screen.
+  go(path: string, hash = "") {
     if (path === this.path) return scrollTo({ top: 0, behavior: "smooth" })
     this.#scroll.set(this.#entry, scrollY)
-    this.#entry = this.#newEntry("pushState", path)
-    this.#show(path, 0, true)
+    this.#entry = this.#newEntry("pushState", path + hash)
+    // An iPhone only opens the keyboard for a field focused while it handles
+    // the tap, and an animated change happens after that.
+    this.#show(path, () => this.reveal(hash), path !== "/busca")
   }
+
+  // Goes to an element and marks it for a moment, or to the top without one.
+  reveal(hash: string) {
+    const element = hash && document.getElementById(hash.slice(1))
+    if (!element) return this.#top(0)
+    element.scrollIntoView({ block: "start", behavior: "instant" })
+    element.classList.add("revealed")
+  }
+
+  #top(top: number) { scrollTo({ top, behavior: "instant" }) }
 
   #newEntry(method: "pushState" | "replaceState", path: string) {
     const entry = crypto.randomUUID()
@@ -65,13 +82,13 @@ class Router {
     if (!link || link.origin !== location.origin || link.target || event.defaultPrevented) return
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    this.go(link.pathname)
+    this.go(link.pathname, link.hash)
   }
 
-  #show(path: string, top: number, animated: boolean) {
+  #show(path: string, place: () => void, animated: boolean) {
     const change = () => {
       flushSync(() => { this.path = path })
-      scrollTo({ top, behavior: "instant" })
+      place()
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
     if (!animated || still || !document.startViewTransition) return change()

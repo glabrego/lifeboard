@@ -7,7 +7,7 @@
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run",
-    "test:browser": "node --test test/browser/lifeboard.test.js"
+    "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\""
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.4.0",

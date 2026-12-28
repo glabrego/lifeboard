@@ -24,3 +24,8 @@ end
 class ActiveSupport::TestCase
   include VaultHelper
 end
+
+class ActionDispatch::IntegrationTest
+  # What a request has when the owner uses Lifeboard's own pages.
+  OWNER = { "Tailscale-User-Login" => "dona@example.com", "X-Lifeboard" => "1" }.freeze
+end

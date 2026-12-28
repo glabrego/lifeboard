@@ -7,6 +7,7 @@ Rails.application.configure do
   config.paths["public"] = "test/fixtures/dist"
   config.x.images_path = Rails.root.join("tmp/test/images")
   config.x.work_area = "Trabalho"
+  config.x.owner = "dona@example.com"
 
   # Settings specified here will take precedence over those in config/application.rb.
 
