@@ -1,6 +1,6 @@
 # 0009. Chat with the assistant inside Lifeboard
 
-- Status: Accepted
+- Status: Superseded by [0023](0023-conversations-in-lifeboard.md)
 - Date: 2026-12-27
 
 ## Context

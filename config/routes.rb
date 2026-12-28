@@ -12,6 +12,18 @@ Rails.application.routes.draw do
       end
       resources :calendars, only: :update
       resources :events, only: %i[ show update ]
+      resources :channels, only: [] do
+        resources :messages, only: :create
+        put :reading, on: :member
+        post :stop, on: :member
+      end
+      resources(:questions, only: []) { resource :answer, only: :create }
+      namespace :assistant do
+        resource :inbox, only: %i[ show create update ], controller: "inbox"
+        resources :messages, only: %i[ create update destroy ]
+        resources :channels, only: :update, param: :key
+        resources :questions, only: :destroy, param: :key, constraints: { key: /[^\/]+/ }
+      end
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false
     end
     match "*path", to: "base#not_found", via: :all

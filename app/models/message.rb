@@ -1,0 +1,32 @@
+# What he or the assistant wrote in a channel. The text has Markdown.
+class Message < ApplicationRecord
+  include Synced
+
+  AUTHORS = %w[ owner assistant ].freeze
+  # His wait until the assistant takes them. The assistant's grow while written.
+  STATES = { "owner" => %w[ waiting delivered ], "assistant" => %w[ writing done ] }.freeze
+  LONGEST = 100_000
+
+  belongs_to :channel
+  has_one :question, dependent: :destroy
+
+  validates :author, inclusion: { in: AUTHORS }
+  validates :state, inclusion: { in: ->(message) { STATES.fetch(message.author, []) } }
+  validates :text, length: { maximum: LONGEST }
+  validates :text, presence: true, if: -> { author == "owner" }
+
+  scope :for_devices, -> { includes(question: :options) }
+  scope :waiting, -> { where(state: "waiting").order(:id) }
+
+  def ask(key:, options:)
+    transaction do
+      create_question!(key:).tap do |question|
+        options.each.with_index(1) { |option, position| question.options.create!(position:, **option) }
+      end
+      # Buttons are sent with their message.
+      Change.record(self)
+    end
+  end
+
+  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device }
+end

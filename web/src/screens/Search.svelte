@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { lifeboard } from "../lib/lifeboard.svelte"
-  import { countByType, eventItems, excerpt, find, index, logItems, taskItems, TYPES, words as wordsOf, type Piece, type Type } from "../lib/search"
+  import { countByType, eventItems, excerpt, find, index, logItems, messageItems, taskItems, TYPES, words as wordsOf, type Piece, type Type } from "../lib/search"
 
   const STEP = 30
   interface Search { text: string, type: Type | "", limit: number }
@@ -13,7 +13,8 @@
   const items = $derived(index([
     ...logItems(lifeboard.days, lifeboard.today),
     ...taskItems(lifeboard.tasks, lifeboard.today, vault),
-    ...eventItems(lifeboard.events, lifeboard.today)
+    ...eventItems(lifeboard.events, lifeboard.today),
+    ...messageItems(lifeboard.messages, lifeboard.channels, lifeboard.today)
   ]))
 </script>
 
@@ -50,7 +51,7 @@
 <form class="search" role="search" onsubmit={(event) => { event.preventDefault(); field.blur() }}>
   <input
     type="search" bind:this={field} bind:value={search.text} oninput={() => { search.limit = STEP }}
-    aria-label="Buscar no log, nas tarefas e nos compromissos" placeholder="Log, tarefas e compromissos"
+    aria-label="Buscar no log, nas tarefas, nos compromissos e nas conversas" placeholder="Log, tarefas, conversas…"
     enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
   >
   {#if search.text}
@@ -91,7 +92,7 @@
   {/if}
 {:else}
   <p class="about">
-    Procura em {count(total.log, "registro", "registros")} do log{lifeboard.days[0] ? `, desde ${lifeboard.days[0].date.slice(0, 4)},` : ""} e em {count(total.tasks, "tarefa", "tarefas")}{total.events ? ", além dos compromissos" : ""}.
+    Procura em {count(total.log, "registro", "registros")} do log{lifeboard.days[0] ? `, desde ${lifeboard.days[0].date.slice(0, 4)},` : ""} e em {count(total.tasks, "tarefa", "tarefas")}{total.events ? ", além dos compromissos" : ""}{total.messages ? " e das conversas" : ""}.
     Acentos, maiúsculas e a ordem das palavras não importam.
   </p>
 {/if}

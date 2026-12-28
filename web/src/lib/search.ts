@@ -1,5 +1,6 @@
-import { dayAndYear } from "./dates"
-import type { Card } from "./db"
+import { clock, conversationPath, oneLine as inOneLine } from "./conversations"
+import { dayAndYear, isoDate } from "./dates"
+import type { Card, Channel, Message } from "./db"
 import type { Appointment } from "./events"
 import { dayPath, tagName, type LogDay } from "./log"
 import { noteUrl, parseBlocks, parseInline, plain, type Inline } from "./markdown"
@@ -7,7 +8,7 @@ import { withoutTags, type ProjectTask } from "./tasks"
 
 // What can be searched, with the name of its filter. To add a type, name it
 // here, write a function like logItems, and call it in Search.svelte.
-export const TYPES = { log: "Log", tasks: "Tarefas", events: "Compromissos" }
+export const TYPES = { log: "Log", tasks: "Tarefas", events: "Compromissos", messages: "Conversas" }
 export type Type = keyof typeof TYPES
 
 export interface Item {
@@ -70,6 +71,20 @@ export function eventItems(events: Appointment[], today: string): Item[] {
     texts: [ oneLine(title), oneLine(location ?? ""), visible(note ?? "", withoutTags) ].filter(Boolean),
     href: `/compromissos/${id}`
   }))
+}
+
+export function messageItems(messages: Message[], channels: Channel[], today: string): Item[] {
+  const names = new Map(channels.map(({ id, name }) => [ id, name ]))
+  return messages.toSorted((a, b) => b.id - a.id).map(({ id, channel_id, author, text, sent_at }) => {
+    const date = isoDate(new Date(sent_at))
+    return {
+      type: "messages", id, ahead: false, date,
+      about: `${author === "owner" ? "Você" : "Dobby"}, ${dayAndYear(date, today)}, ${clock(sent_at)}`,
+      name: names.get(channel_id) ?? "",
+      texts: [ inOneLine(text) ].filter(Boolean),
+      href: `${conversationPath(channel_id)}#message-${id}`
+    }
+  })
 }
 
 function state({ status, due_on, done_on }: ProjectTask, today: string): string {

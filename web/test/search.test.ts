@@ -96,8 +96,8 @@ test("what is still to be done comes first, then the latest", () => {
 
 test("counts each type", () => {
   const items = [ ...log("casa", "rua"), ...taskItems([ task(1, "a"), task(2, "b") ], TODAY, "vault") ]
-  expect(countByType(find(index(items), words("casa")))).toEqual({ log: 1, tasks: 2, events: 0 })
-  expect(countByType([])).toEqual({ log: 0, tasks: 0, events: 0 })
+  expect(countByType(find(index(items), words("casa")))).toEqual({ log: 1, tasks: 2, events: 0, messages: 0 })
+  expect(countByType([])).toEqual({ log: 0, tasks: 0, events: 0, messages: 0 })
 })
 
 test("searches events, and a series only once", () => {

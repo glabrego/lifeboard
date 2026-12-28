@@ -2,7 +2,7 @@ import { liveQuery } from "dexie"
 import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
-import { clearDatabase, db, type Brew, type Coffee, type Copy } from "./db"
+import { clearDatabase, db, type Brew, type Channel, type Coffee, type Copy, type Message } from "./db"
 import { withEdits, type Appointment } from "./events"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
@@ -21,6 +21,8 @@ class Lifeboard {
   brews = $state.raw<Brew[]>([])
   tasks = $state.raw<ProjectTask[]>([])
   events = $state.raw<Appointment[]>([])
+  channels = $state.raw<Channel[]>([])
+  messages = $state.raw<Message[]>([])
   copy = $state.raw<Copy>()
   today = $state(isoDate(new Date()))
   now = $state(Date.now())
@@ -34,9 +36,14 @@ class Lifeboard {
   workouts = $derived(workouts(this.days))
   // Notes about a coffee open its page here instead of Obsidian.
   coffeesByNote = $derived(new Map(this.coffees.map((coffee) => [ coffee.note, coffee ])))
+  messagesByChannel = $derived(Map.groupBy(this.messages, (message) => message.channel_id))
   brewsByCoffee = $derived(Map.groupBy(this.brews, (brew) => brew.coffee_id))
 
   #running: Promise<void> | undefined
+  // Set while an update only waits for news, and can be given up.
+  #waiting: AbortController | undefined
+  #followers = 0
+  #following = false
   #keepingImages: Promise<void> | undefined
   #imagesOf: string | undefined
   #newVersion = false
@@ -66,6 +73,11 @@ class Lifeboard {
         Promise.all([ db.events.toArray(), db.calendars.toArray(), db.event_edits.toArray() ])), ([ events, calendars, edits ]) => {
         this.events = withEdits(events, calendars, edits)
       }),
+      this.#watch(() => db.transaction("r", db.channels, db.messages, () =>
+        Promise.all([ db.channels.toArray(), db.messages.toArray() ])), ([ channels, messages ]) => {
+        this.channels = channels.sort((a, b) => a.position - b.position)
+        this.messages = messages
+      }),
       this.#watch(() => db.state.get("copy"), (copy) => { this.copy = copy })
     ])
 
@@ -87,9 +99,48 @@ class Lifeboard {
     })
   }
 
-  refresh(): Promise<void> {
-    if (this.left) return Promise.resolve()
+  async refresh(): Promise<void> {
+    if (this.left) return
+    if (this.#waiting) {
+      this.#waiting.abort()
+      await this.#running
+    }
     return this.#running ??= this.#sync().finally(() => { this.#running = undefined })
+  }
+
+  // Shows news as they happen, while something needs them. Returns how to stop.
+  follow(): () => void {
+    this.#followers += 1
+    if (!this.#following) this.#follow()
+    return () => {
+      this.#followers -= 1
+      if (!this.#followers) this.#waiting?.abort()
+    }
+  }
+
+  // One at a time, even when a screen gives its place to another.
+  async #follow() {
+    this.#following = true
+    while (this.#followers) {
+      // Whoever was waiting for the last update goes first.
+      await new Promise((resolve) => setTimeout(resolve))
+      if (document.hidden || this.left || this.offline || !this.copy?.complete) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        // Tries again by itself, because a conversation is waiting.
+        if (this.offline && !document.hidden) await this.refresh()
+        continue
+      }
+      if (this.#running) {
+        await this.#running
+        continue
+      }
+      this.#waiting = new AbortController()
+      await (this.#running = this.#sync(this.#waiting.signal).finally(() => {
+        this.#running = undefined
+        this.#waiting = undefined
+      }))
+    }
+    this.#following = false
   }
 
   // Asks the server for a change and brings the result to this device. Throws
@@ -130,15 +181,16 @@ class Lifeboard {
     await this.refresh()
   }
 
-  async #sync() {
+  async #sync(waiting?: AbortSignal) {
     this.syncing = true
     try {
-      await sync(db)
+      await sync(db, undefined, waiting)
       this.offline = false
       navigator.storage?.persist?.()
       // The data was removed, here or in another tab, during this update.
       if (localStorage.getItem(LEFT) !== null) await this.#clear()
     } catch (error) {
+      if (waiting?.aborted) return
       if (error instanceof Outdated) await this.#update()
       else this.offline = true
     } finally {

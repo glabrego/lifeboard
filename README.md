@@ -4,8 +4,8 @@ A dashboard of my life. It runs on my own machine, collects its own data, and
 opens instantly on any of my devices, even offline.
 
 It shows my daily log, tasks, workouts and coffee, read from the notes of an
-Obsidian vault, and events from Google Calendar. The log, the tasks and the
-events can be searched from any screen.
+Obsidian vault, and events from Google Calendar. The log, the tasks, the
+events and the conversations with my assistant can be searched from any screen.
 
 ## How it works
 
@@ -16,6 +16,8 @@ events can be searched from any screen.
   changes them in Google when asked to.
 - **Open-Meteo:** the weather for the next hours, in the last city of the weather
   line of the daily notes. It needs no account.
+- **Assistant:** optional. Conversations with [Hermes](https://github.com/NousResearch/hermes-agent),
+  which connects to Lifeboard through a [plugin](integrations/hermes).
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -106,14 +108,49 @@ It needs `LIFEBOARD_OWNER`, and a client of your own in
    audience, and publish the app. In testing, the permission expires every seven
    days. It doesn't need verification for your own use.
 3. In **Clients**, create one of type **Web application**. Under **Authorized
-   redirect URIs**, add the address shown in Lifeboard, in the Aparelho tab:
+   redirect URIs**, add the address shown in Lifeboard, in Aparelho:
    `https://machine.tailnet.ts.net:8443/api/v1/google/callback`.
-4. Copy the client ID and the client secret to the same tab, save, and authorize.
+4. Copy the client ID and the client secret to the same screen, save, and authorize.
    Google warns that the app isn't verified, because it is yours. Allow both
    permissions.
 
 The main calendar and the ones shared only as free or busy are followed from the
 start. The others can be chosen in the same place.
+
+## Talking to the assistant
+
+It needs `LIFEBOARD_OWNER`, and Hermes on the same machine. Whoever writes there can
+make the assistant run commands, so read [0023](docs/decisions/0023-conversations-in-lifeboard.md)
+first.
+
+1. Load the settings, create the channels and save a key for the assistant:
+
+   ```sh
+   set -a; . ~/.config/lifeboard/lifeboard.env; set +a; export RAILS_ENV=production
+   bin/rails "chat:channel[general,General]"
+   bin/rails "chat:access[$HOME/lifeboard-key]"
+   ```
+
+2. Copy `integrations/hermes` to `~/.hermes/plugins/lifeboard`, and add the key to
+   `~/.hermes/.env` as `LIFEBOARD_CHAT_TOKEN`, with `LIFEBOARD_CHAT_ALLOWED_USERS=owner`.
+   Delete the file with the key.
+3. In `~/.hermes/config.yaml`, add `lifeboard` to `plugins.enabled`, and:
+
+   ```yaml
+   streaming:
+     enabled: true
+   platforms:
+     lifeboard:
+       enabled: true
+       extra:
+         host: machine.tailnet.ts.net
+         channel_prompts:
+           general: Instructions for this channel.
+   ```
+
+4. Restart the gateway of Hermes.
+
+`integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
 
 ## Adding data
 
