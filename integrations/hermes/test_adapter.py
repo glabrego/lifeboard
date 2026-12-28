@@ -303,6 +303,16 @@ async def main():
         assert [body.get("waiting") for body in bodies] == [True, None], bodies
         assert entry.awaiting_text
 
+        # What Hermes says about its own skills after an answer isn't worth a notification. The
+        # rest is, even marked as interim, because an answer can come like that.
+        bodies.clear()
+        transport._request = follow
+        review = t("display.review.summary_callback", summary="Skill 'notas' patched")
+        for text, interim in ((review, True), (review, False), ("Anotado", True)):
+            await transport.send(Outbound("notas", text, interim=interim))
+        transport._request = request
+        assert [body.get("quiet") for body in bodies] == [True, None, None], bodies
+
         # Someone else's question can't be answered from here.
         entry = clarify_gateway.register("c3", "session", "Posso?", ["Sim"], authority={**authority, "requester_id": "someone"})
         await transport.send(Outbound("notas", "Posso?", payload=ClarifyCard("session", "c3", ("Sim",), False)))

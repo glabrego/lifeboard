@@ -1,6 +1,6 @@
 # 0025. Offer the commands of the assistant while he types
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-28
 
 ## Context

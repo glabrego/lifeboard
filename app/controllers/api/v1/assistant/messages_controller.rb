@@ -1,7 +1,7 @@
 class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseController
   def create
     message = Message.transaction do
-      channel.messages.create!(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current).tap do |created|
+      channel.messages.create!(author: "assistant", text: params[:text].to_s, state:, quiet: params[:quiet] == true, sent_at: Time.current).tap do |created|
         created.ask(**question) if params[:question]
       end
     end

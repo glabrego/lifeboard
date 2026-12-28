@@ -132,6 +132,8 @@ class LifeboardTransport:
             body["waiting"] = True
         elif isinstance(payload, Media):
             text = "\n\n".join(filter(None, [text, f"(Um arquivo ficou de fora, porque esta conversa ainda não mostra arquivos: {payload.filename or Path(payload.source).name})"]))
+        elif message.interim and self._is_review(text):
+            body["quiet"] = True
         if key:
             body["question"] = {"key": key, "options": options}
             self.questions[key] = (message.chat_id, payload)
@@ -283,6 +285,12 @@ class LifeboardTransport:
                 await self._say(channel, "Pode escrever a resposta.")
             return accepted
         return resolve_gateway_clarify(card.clarify_id, card.choices[int(value)])
+
+    def _is_review(self, text):
+        # What Hermes changed in its own skills and memory, some time after an answer. It has no
+        # mark of its own: "interim" is also in messages that matter.
+        from agent.i18n import t
+        return text.startswith(t("display.review.summary_callback", summary="").rstrip())
 
     def _without_hint(self, text):
         # Hermes explains how to answer by writing, and here there are buttons.
