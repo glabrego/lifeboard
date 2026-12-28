@@ -5,7 +5,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { chromium, webkit } from "playwright"
-import { dir, eventually, iso, serve, stop, URL, writeDaily } from "./support.js"
+import { dir, errorsIn, eventually, iso, serve, stop, URL, writeDaily } from "./support.js"
 
 const DAY = "2019-03-04"
 const pad = (number) => String(number).padStart(2, "0")
@@ -43,9 +43,7 @@ for (const browserType of [ chromium, webkit ]) {
     try {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
       const page = await context.newPage()
-      const errors = []
-      // WebKit complains when a page is left while it is still using its caches.
-      page.on("pageerror", ({ message }) => { if (message !== "Context is stopped") errors.push(message) })
+      const errors = errorsIn(page)
       const field = page.getByRole("searchbox")
       const results = page.locator(".results li")
       const settled = () => page.waitForTimeout(400)

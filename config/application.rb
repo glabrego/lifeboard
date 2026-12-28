@@ -32,6 +32,9 @@ module Lifeboard
     # Smaller copies of the images in the vault. They can always be made again.
     config.x.images_path = root.join("storage/images")
 
+    # Where notes are prepared before they replace the ones in the vault.
+    config.x.drafts_path = root.join("tmp/drafts")
+
     # The first copy of the data has years of text. Images are already compressed.
     config.middleware.insert_before 0, Rack::Deflater,
       include: %w[ application/json text/html text/css text/javascript application/javascript ]

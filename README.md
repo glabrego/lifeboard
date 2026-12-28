@@ -9,7 +9,8 @@ Obsidian vault, and searches the log and the tasks from any screen.
 ## How it works
 
 - **Obsidian vault:** the source of truth. Lifeboard reads the notes every
-  minute, imports what changed, and never writes to them.
+  minute and imports what changed. It only writes to them to complete a task, or
+  to undo that.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device

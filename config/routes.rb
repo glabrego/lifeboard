@@ -4,6 +4,7 @@ Rails.application.routes.draw do
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resources :changes, only: :index
+      resources(:tasks, only: []) { resource :completion, only: %i[ create destroy ] }
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false
     end
     match "*path", to: "base#not_found", via: :all

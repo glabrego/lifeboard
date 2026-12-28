@@ -23,3 +23,4 @@ for how these records work.
 | [0016](0016-tasks-from-project-notes.md) | Show tasks from the notes of projects and areas | Accepted |
 | [0017](0017-changes-only-by-the-owner.md) | Accept changes only from the owner, and only online | Accepted |
 | [0018](0018-search-on-the-device.md) | Search on the device, from every screen | Accepted |
+| [0019](0019-complete-tasks-in-the-vault.md) | Complete tasks in the vault | Accepted |

@@ -6,6 +6,10 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+// The same as the server's. Otherwise, for some hours of the day, the browser
+// and the server wouldn't agree on what "today" is.
+process.env.TZ = "America/Sao_Paulo"
+
 export const PORT = Number(process.env.LIFEBOARD_TEST_PORT ?? 3499)
 export const URL = `http://localhost:${PORT}`
 // Contexts that change things need it: newContext({ extraHTTPHeaders: OWNER }).
@@ -51,6 +55,16 @@ export async function stop() {
   const exited = new Promise((resolve) => server.once("exit", resolve))
   server.kill("SIGTERM")
   await exited
+}
+
+// Errors in the page, without the ones WebKit reports for downloads that were
+// still going on when the test left the page.
+export function errorsIn(page) {
+  const errors = []
+  page.on("pageerror", ({ message }) => {
+    if (!/^Context is stopped$|\/api\/v1\/\S+ due to access control checks\.$/.test(message)) errors.push(message)
+  })
+  return errors
 }
 
 export async function eventually(check, timeout = 15000) {

@@ -1,6 +1,6 @@
 # 0016. Show tasks from the notes of projects and areas
 
-- Status: Accepted
+- Status: Accepted, amended by [0019](0019-complete-tasks-in-the-vault.md)
 - Date: 2026-12-27
 
 ## Context

@@ -10,6 +10,7 @@ Rails.application.configure do
 
   config.x.vault_path = Pathname(ENV.fetch("LIFEBOARD_VAULT_PATH"))
   config.x.images_path = Lifeboard::Paths.data_dir.join("images")
+  config.x.drafts_path = Lifeboard::Paths.data_dir.join("drafts")
   config.hosts = ENV.fetch("LIFEBOARD_HOSTS").split(",").map(&:strip)
   config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
 
