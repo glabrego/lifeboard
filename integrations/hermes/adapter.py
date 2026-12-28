@@ -3,8 +3,8 @@
 Hermes asks Lifeboard for news on the local interface and writes the answers
 there, and also the list of its commands. Lifeboard never calls Hermes and works
 without it. See docs/decisions/0023-conversations-in-lifeboard.md,
-0025-command-autocomplete.md, 0026-files-in-conversations.md and
-0027-suggestions-with-buttons.md
+0025-command-autocomplete.md, 0026-files-in-conversations.md,
+0027-suggestions-with-buttons.md and 0028-voice-messages.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
 (the address in LIFEBOARD_HOSTS), ``channel_prompts`` (by channel key) and
@@ -14,12 +14,17 @@ Exit code 0 is done and any other is failed. He sees the last line of what it wr
 to stdout or, when it failed, to stderr. It has to refuse what was already done.
 """
 
+import array
 import asyncio
+import collections
 import dataclasses
+import json
 import logging
+import math
 import os
 import re
 import signal
+import subprocess
 import tempfile
 import unicodedata
 import uuid
@@ -31,6 +36,7 @@ import httpx
 
 from gateway.platform_adapter import AdapterFactory, ApprovalCard, Attachment, ChatInfo, ClarifyCard, Inbound, Media, Receipt, platform_settings
 from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_extra_from_env
+from hermes_constants import get_hermes_home
 
 logger = logging.getLogger(__name__)
 
@@ -54,9 +60,10 @@ LONGEST_DESCRIPTION = 500
 # The same limit as Lifeboard, checked before sending so much for nothing.
 LARGEST = 100 * 1024 * 1024
 PIECE = 1024 * 1024
+INBOX = "/api/v1/assistant/inbox"
 MESSAGES = "/api/v1/assistant/messages"
 # What Hermes calls a message by what is in it.
-KINDS = {"image": "photo", "video": "video", "audio": "audio"}
+KINDS = {"image": "photo", "video": "video", "audio": "audio", "voice": "voice"}
 # Hermes takes these photos too, but would name them .jpg.
 PHONE_PHOTOS = {"image/heic": ".heic", "image/heif": ".heif", "image/avif": ".avif"}
 # Why Lifeboard didn't take a file, for him to read.
@@ -70,6 +77,20 @@ GRACE = 2
 # The same limit as Lifeboard, and how much of the end of an output is looked at.
 LONGEST_RESULT = 500
 OUTPUT = 64 * 1024
+# Seconds between looks at the inbox while a voice is transcribed. Lifeboard takes silence for absence.
+PAUSE = 2
+# Transcripts that Hermes may still repeat in the conversation.
+ECHOES = 20
+# Seconds to make the audio of an answer, and to measure it.
+LONGEST_SPEECH = 300
+MEASURING = 60
+# The longest voice that Lifeboard takes, in seconds.
+LONGEST_VOICE = 600
+# How many parts the wave of a voice has, and samples in each second to measure them.
+PARTS = 64
+# Of the audio of an answer, in each second. A minute has about 1 MB.
+BITS = "128k"
+RATE = 8000
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])")
 # What he reads when the program itself didn't say it.
 DONE = "Feito."
@@ -84,7 +105,8 @@ HINT = (
     "Text between two || is covered until he taps it, as in ||the answer||, and has to be in one line. "
     "You can send files natively: write MEDIA:/absolute/path/to/file in your response, on a line of its own. "
     "Photos, videos and audio open there, other files are downloaded, and each can have up to 100 MB. "
-    "The files he sends you are the originals, with all their metadata, but Hermes only keeps them for a while."
+    "The files he sends you are the originals, with all their metadata, but Hermes only keeps them for a while. "
+    "When he talks to you by voice, Lifeboard reads your answer to him by itself, so don't make audio of it."
 )
 
 
@@ -93,6 +115,14 @@ class Action:
     """A suggestion that he tapped."""
     key: str
     name: str
+    failed: bool = False
+
+
+@dataclasses.dataclass(eq=False)
+class Speech:
+    """An answer that he is going to hear. The key is the message."""
+    key: int
+    text: str
     failed: bool = False
 
 
@@ -146,6 +176,46 @@ def last_line(file):
     return ""
 
 
+def make_voice(text, folder):
+    """The audio of an answer, made by the service chosen in Hermes, which can charge for it. With it, its
+    seconds and its wave. Hermes takes out the Markdown."""
+    from tools.tts_tool import text_to_speech_tool
+    made = json.loads(text_to_speech_tool(text=text, output_path=str(folder / "original.wav")))
+    files = made.get("file_paths") or [made.get("file_path")]
+    # Hermes joins the parts of a long text. More than one file is a part without the rest.
+    if not made.get("success") or len(files) != 1:
+        raise ValueError("Hermes didn't make one file")
+    path = compress(files[0], folder / "resposta.m4a")
+    seconds = float(measure("ffprobe", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)))
+    try:
+        wave = wave_of(path)
+    except Exception as error:
+        # Only a drawing.
+        logger.warning("[lifeboard] A voice has no wave (%s)", type(error).__name__)
+        wave = None
+    return path, min(max(round(seconds), 1), LONGEST_VOICE), wave
+
+
+def compress(source, path):
+    """Hermes would make a small MP3, in which a voice sounds muffled. So it is asked for the sound as it was
+    made, and this makes a file that an iPhone plays."""
+    measure("ffmpeg", "-i", str(source), "-vn", "-ac", "1", "-c:a", "aac", "-b:a", BITS, "-movflags", "+faststart", str(path))
+    return path
+
+
+def wave_of(path):
+    """How loud it is from its beginning to its end, compared to its loudest part: a digit from 0 to f for each."""
+    sound = array.array("h", measure("ffmpeg", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", str(RATE), "-"))
+    parts = [sound[len(sound) * part // PARTS:len(sound) * (part + 1) // PARTS] for part in range(PARTS)]
+    loudness = [math.sqrt(sum(sample * sample for sample in part) / len(part)) if part else 0 for part in parts]
+    loudest = max(loudness) or 1
+    return "".join(f"{round(15 * part / loudest):x}" for part in loudness)
+
+
+def measure(program, *arguments):
+    return subprocess.run([program, "-v", "error", *arguments], stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=MEASURING).stdout
+
+
 async def end(process):
     """Ends a program and everything that it started, even if this is canceled meanwhile."""
     if process.returncode is not None:
@@ -173,6 +243,7 @@ class LifeboardTransport:
     def __init__(self, config, client=None):
         extra = platform_settings(config).extra
         self.extra = dict(extra)
+        self.home = get_hermes_home()
         self.prompts = dict(extra.get("channel_prompts") or {})
         headers = {"Authorization": f"Bearer {extra_or_secret(config.extra, 'token', 'LIFEBOARD_CHAT_TOKEN')}"}
         if extra.get("host"):
@@ -183,26 +254,36 @@ class LifeboardTransport:
         self.listener = None
         self.teller = None
         self.runner = None
+        self.speaker = None
         # The list of commands that Lifeboard has, and when to look at it before the time.
         self.told = None
         self.connected = asyncio.Event()
         self.taken = set()
         self.working = set()
+        # Channels in the middle of a turn, and the ones where he stopped it and didn't write again.
+        self.turns = set()
+        self.stopped = set()
         # Questions on the screen: key -> (channel, what to do with the answer).
         self.questions = {}
         # What he tapped: key -> action, until Lifeboard knows how it ended. They run in the order of the line.
         self.actions = {}
         self.line = asyncio.Queue()
+        # The same for the answers that he is going to hear.
+        self.speeches = {}
+        self.speech_line = asyncio.Queue()
+        # What was already written under his voices: (channel, transcript).
+        self.echoes = collections.deque(maxlen=ECHOES)
 
     async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None):
         await self._start_over()
         self.listener = asyncio.create_task(self._listen(dispatch, report_failure, report_status))
         self.teller = asyncio.create_task(self._tell_commands())
         self.runner = asyncio.create_task(self._run_actions())
+        self.speaker = asyncio.create_task(self._speak())
         return True
 
     async def disconnect(self):
-        tasks = [task for task in (self.listener, self.teller, self.runner) if task]
+        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -214,6 +295,8 @@ class LifeboardTransport:
     async def send(self, message):
         if isinstance(message.payload, Media):
             return await self._send_file(message)
+        if message.payload is None and self._is_echo(message.chat_id, message.text):
+            return Receipt(True)
         text, body = message.text, {"channel": message.chat_id}
         payload, key = message.payload, None
         if isinstance(payload, ApprovalCard) and payload.request_id:
@@ -262,7 +345,7 @@ class LifeboardTransport:
             return Receipt(False, error=f"The file didn't reach Lifeboard ({type(error).__name__})", never_sent=True)
         return await self._write("POST", MESSAGES, {"channel": message.chat_id, "attachments": [key], **self._growing(message.text)})
 
-    async def _upload(self, path, name):
+    async def _upload(self, path, name, key=None, voice=None):
         try:
             size = path.stat().st_size
         except OSError:
@@ -272,8 +355,8 @@ class LifeboardTransport:
         if not size:
             raise Refused("está vazio")
         # The same key when it is tried again, so Lifeboard doesn't store it twice.
-        key = str(uuid.uuid4())
-        headers = {"Content-Length": str(size), "Content-Type": "application/octet-stream", "X-File-Name": quote(name, safe="")}
+        key = key or str(uuid.uuid4())
+        headers = {"Content-Length": str(size), "Content-Type": "application/octet-stream", "X-File-Name": quote(name, safe=""), **(voice or {})}
         for last in (False, True):
             try:
                 await self._request("PUT", f"/api/v1/assistant/attachments/{key}", content=pieces(path), headers=headers)
@@ -295,16 +378,26 @@ class LifeboardTransport:
         return (await self._write("DELETE", f"/api/v1/assistant/messages/{message_id}", None, message_id)).success
 
     async def typing(self, chat_id, active, *, thread_id):
-        # Hermes repeats it every few seconds.
-        if active == (chat_id in self.working):
+        # Hermes repeats it every few seconds, and says that it stopped before it sends the last message.
+        # Lifeboard chooses what he hears when the work ends, so that is only told at the end.
+        if active == (chat_id in self.working) or (not active and chat_id in self.turns):
             return
-        if (await self._write("PATCH", f"/api/v1/assistant/channels/{chat_id}", {"working": active}, chat_id)).success:
+        # What he stopped isn't read to him.
+        stopped = {"stopped": True} if not active and chat_id in self.stopped else {}
+        if (await self._write("PATCH", f"/api/v1/assistant/channels/{chat_id}", {"working": active, **stopped}, chat_id)).success:
             (self.working.add if active else self.working.discard)(chat_id)
 
     async def processing_started(self, chat_id, message_id):
+        self.turns.add(chat_id)
+        # A stop has no number.
+        if message_id:
+            self.stopped.discard(chat_id)
         await self.typing(chat_id, True, thread_id=None)
 
     async def processing_finished(self, chat_id, message_id, outcome):
+        self.turns.discard(chat_id)
+        if outcome == "cancelled":
+            self.stopped.add(chat_id)
         await self.typing(chat_id, False, thread_id=None)
         # Nobody waits for these answers anymore.
         for key in [key for key, (channel, _) in self.questions.items() if channel == chat_id]:
@@ -312,7 +405,7 @@ class LifeboardTransport:
 
     async def _start_over(self):
         # Lifeboard takes for interrupted what isn't in this list.
-        answer = await self._request("POST", "/api/v1/assistant/inbox", json={"running": list(self.actions)})
+        answer = await self._request("POST", INBOX, json={"running": list(self.actions), "speeches": list(self.speeches)})
         self.names = {channel["key"]: channel["name"] for channel in answer.json()["channels"]}
         self.working.clear()
         # It may be another Lifeboard, or a newer one.
@@ -357,7 +450,7 @@ class LifeboardTransport:
                     if report_status:
                         await report_status("connected")
                     failures = 0
-                news = (await self._request("GET", "/api/v1/assistant/inbox", params={"wait": WAIT})).json()
+                news = (await self._request("GET", INBOX, params={"wait": WAIT})).json()
                 await self._take(news, dispatch)
             except httpx.HTTPStatusError as error:
                 if error.response.status_code == 403:
@@ -376,35 +469,92 @@ class LifeboardTransport:
         return min(failures + 1, 5)
 
     async def _take(self, news, dispatch):
-        if not any(news.values()):
+        await self._take_urgent(news, dispatch)
+        for message in news["messages"]:
+            # It comes again when a confirmation below was lost.
+            if ("message", message["id"]) not in self.taken:
+                text, media, kind = await self._open(message)
+                for file in message.get("attachments") or ():
+                    if file.get("kind") == "voice":
+                        await self._meanwhile(self._hear(message["channel"], file["id"], media), dispatch)
+                if kind == "command":
+                    # Before it runs: a restart ends this process, and would come again in the next one.
+                    await self._confirm(messages=[message["id"]])
+                self.taken.add(("message", message["id"]))
+                self.names[message["channel"]] = message["name"]
+                await dispatch(self._inbound(message["channel"], text, str(message["id"]), media, kind))
+            # One by one, because the next can be a voice that takes minutes.
+            await self._confirm(messages=[message["id"]])
+        self.taken.clear()
+
+    async def _take_urgent(self, news, dispatch):
+        """What never waits for a message, whose files can take a while. It is confirmed at once: a suggestion
+        that fails meanwhile can be tapped again, and that would be confirmed too."""
+        stops, answers, speeches = news["stops"], news["answers"], news.get("speeches") or []
+        if not (stops or answers or speeches):
             return
-        for stop in news["stops"]:
+        for stop in stops:
+            self.stopped.add(stop["channel"])
             await dispatch(self._inbound(stop["channel"], "/stop"))
-        for answer in news["answers"]:
+        for answer in answers:
             if answer["key"].startswith(ACTION):
                 self._line_up(answer)
             elif ("answer", answer["key"]) not in self.taken:
                 self.taken.add(("answer", answer["key"]))
                 await self._answered(answer)
-        if any(answer["key"].startswith(ACTION) for answer in news["answers"]):
-            # Before the messages, whose files can take a while. One that fails meanwhile can be tapped again,
-            # and that would be confirmed too.
-            await self._confirm(news, [])
-            news = {**news, "answers": []}
-        arrived = []
-        for message in news["messages"]:
-            arrived.append(message["id"])
-            # It comes again when the confirmation below was lost.
-            if ("message", message["id"]) not in self.taken:
-                text, media, kind = await self._open(message)
-                if kind == "command":
-                    # Before it runs: a restart ends this process, and would come again in the next one.
-                    await self._confirm(news, arrived)
-                self.taken.add(("message", message["id"]))
-                self.names[message["channel"]] = message["name"]
-                await dispatch(self._inbound(message["channel"], text, str(message["id"]), media, kind))
-        await self._confirm(news, arrived)
-        self.taken.clear()
+        for speech in speeches:
+            self._add(self.speeches, self.speech_line, Speech(speech["id"], speech["text"]))
+        await self._confirm(stops=stops, answers=[answer["key"] for answer in answers], speeches=[speech["id"] for speech in speeches])
+
+    async def _meanwhile(self, work, dispatch):
+        """Waits for something slow without leaving Lifeboard alone. The messages stay there, in their order."""
+        task = asyncio.create_task(work)
+        try:
+            while not (await asyncio.wait({task}, timeout=PAUSE))[0]:
+                # It answers at once, because a message is waiting.
+                with suppress(httpx.HTTPError, ValueError):
+                    await self._take_urgent((await self._request("GET", INBOX)).json(), dispatch)
+            await task
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def _hear(self, channel, file_id, media):
+        """Writes what he said under his voice. The turn uses the same words, without doing this again. When
+        it fails the turn goes on, and Hermes tells the model that it couldn't understand."""
+        transcript = None
+        if media:
+            try:
+                from gateway.run_inbound_transcription import remember_gate_transcript, transcribe_one_clip
+                with self._own_keys():
+                    transcript, _ = await transcribe_one_clip(media[0].path)
+                if transcript:
+                    # Found by the content of the file, because Hermes copies it.
+                    await asyncio.to_thread(remember_gate_transcript, media[0].path, transcript)
+            except Exception as error:
+                logger.warning("[lifeboard] A voice wasn't transcribed (%s)", type(error).__name__)
+        logger.info("[lifeboard] A voice has %s characters", len(transcript or ""))
+        try:
+            await self._request("PUT", f"/api/v1/assistant/attachments/{file_id}/transcript", json={"text": transcript or ""})
+        except httpx.ConnectError:
+            # Lifeboard stopped. The message comes again when it is back.
+            raise
+        except httpx.HTTPError as error:
+            # Then he reads it where Hermes repeats it.
+            logger.warning("[lifeboard] Lifeboard didn't take a transcript (%s)", type(error).__name__)
+            return
+        if transcript:
+            self.echoes.append((channel, transcript))
+
+    def _is_echo(self, channel, text):
+        """Whether this is Hermes repeating what he said, which is already under his voice. Only the same words
+        of a transcript that was written there, once: anything else is a message."""
+        from agent.i18n import t
+        for echo in self.echoes:
+            if echo[0] == channel and text == t("gateway.voice.transcript_echo_short", text=echo[1]):
+                self.echoes.remove(echo)
+                return True
+        return False
 
     async def _open(self, message):
         """The text of a message, its files saved where Hermes keeps them, and what Hermes calls it.
@@ -438,7 +588,7 @@ class LifeboardTransport:
 
     async def _download(self, file):
         """The original as he sent it: nothing here or in these functions of Hermes changes the content."""
-        from gateway.platforms.base import cache_document_from_bytes_async, cache_image_from_bytes_async, cache_media_bytes_async, read_httpx_body_with_limit
+        from gateway.platforms.base import cache_audio_from_bytes_async, cache_document_from_bytes_async, cache_image_from_bytes_async, cache_media_bytes_async, read_httpx_body_with_limit
         for last in (False, True):
             try:
                 async with self.client.stream("GET", f"/api/v1/assistant/attachments/{file['id']}") as answer:
@@ -449,6 +599,9 @@ class LifeboardTransport:
                 if last:
                     raise
         name, mime_type = file["name"], file["type"]
+        if file.get("kind") == "voice":
+            # Named by its content, because Hermes takes a .webm or .mp4 for a video.
+            return await cache_audio_from_bytes_async(content), mime_type, "voice"
         try:
             if mime_type in PHONE_PHOTOS:
                 return await cache_image_from_bytes_async(content, PHONE_PHOTOS[mime_type]), mime_type, "image"
@@ -460,9 +613,8 @@ class LifeboardTransport:
         # An image that Hermes can't look at, such as SVG, is still a file.
         return await cache_document_from_bytes_async(content, name), "application/octet-stream", "document"
 
-    async def _confirm(self, news, messages):
-        await self._request("PUT", "/api/v1/assistant/inbox", json={
-            "messages": messages, "answers": [answer["key"] for answer in news["answers"]], "stops": news["stops"]})
+    async def _confirm(self, **taken):
+        await self._request("PUT", INBOX, json={"messages": [], "answers": [], "stops": [], **taken})
 
     def _inbound(self, channel, text, message_id=None, media=(), kind="command"):
         return Inbound(
@@ -495,13 +647,15 @@ class LifeboardTransport:
         return resolve_gateway_clarify(card.clarify_id, card.choices[int(value)])
 
     def _line_up(self, answer):
-        current = self.actions.get(answer["key"])
+        self._add(self.actions, self.line, Action(answer["key"], answer["value"]))
+
+    def _add(self, known, line, new):
+        current = known.get(new.key)
         # The same tap comes again when the confirmation was lost. After a failure it is another one, because
         # only what Lifeboard knows that failed can be tapped.
-        if current and not current.failed:
-            return
-        self.actions[answer["key"]] = action = Action(answer["key"], answer["value"])
-        self.line.put_nowait(action)
+        if not current or current.failed:
+            known[new.key] = new
+            line.put_nowait(new)
 
     async def _run_actions(self):
         """One at a time, because two of them may write to the same note. Apart from everything else, because
@@ -548,22 +702,68 @@ class LifeboardTransport:
             return "failed", last_line(errors) or last_line(output) or NO_REASON
 
     async def _tell(self, action, outcome, result=None):
-        """Tells Lifeboard about an action, however long it takes to answer. False if it doesn't matter anymore."""
-        failures = 0
+        """Tells Lifeboard about an action. False if it doesn't matter anymore."""
         # Another tap takes the place of one that failed.
-        while self.actions.get(action.key) is action:
+        return await self._insist(
+            lambda: self._request("PATCH", f"/api/v1/assistant/questions/{quote(action.key, safe=':')}", json={"outcome": outcome, "result": result}),
+            lambda: self.actions.get(action.key) is action)
+
+    async def _insist(self, ask, matters):
+        """Asks until Lifeboard answers, however long it takes. False if it refuses, or if it doesn't matter anymore."""
+        failures = 0
+        while matters():
             try:
-                await self._request("PATCH", f"/api/v1/assistant/questions/{quote(action.key, safe=':')}", json={"outcome": outcome, "result": result})
+                await ask()
                 return True
+            except Refused:
+                return False
             except httpx.HTTPStatusError as error:
                 if error.response.status_code in (404, 422):
-                    logger.warning("[lifeboard] Lifeboard doesn't have a suggestion anymore (%s)", error.response.status_code)
+                    logger.warning("[lifeboard] Lifeboard doesn't have a suggestion or an answer anymore (%s)", error.response.status_code)
                     return False
             except httpx.HTTPError:
                 pass
             await asyncio.sleep(min(2 ** failures, 5))
             failures = min(failures + 1, 3)
         return False
+
+    async def _speak(self):
+        """Makes the answers that he is going to hear, one at a time. Apart from everything else, because each
+        can take a minute."""
+        while True:
+            speech = await self.speech_line.get()
+            # The program that makes it can't be ended, and may still be writing there.
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+                try:
+                    with self._own_keys():
+                        voice = await asyncio.wait_for(asyncio.to_thread(make_voice, speech.text, Path(folder)), LONGEST_SPEECH)
+                except Exception as error:
+                    # Never the text, nor what the service said about it.
+                    logger.warning("[lifeboard] An answer wasn't spoken (%s)", type(error).__name__)
+                    voice = None
+                if not (voice and await self._deliver(speech, *voice)):
+                    speech.failed = True
+                    await self._tell_speech(speech, failed=True)
+            if self.speeches.get(speech.key) is speech:
+                del self.speeches[speech.key]
+
+    def _own_keys(self):
+        """The keys of the services that he uses. Hermes only opens them during a turn, and this is outside."""
+        from agent.runtime_scope import bind_profile_scope
+        return bind_profile_scope(self.home)
+
+    async def _deliver(self, speech, path, seconds, wave):
+        """It is made only once. What is tried again is the delivery, with the same key."""
+        key = str(uuid.uuid4())
+        voice = {"X-Voice-Seconds": str(seconds), **({"X-Voice-Wave": wave} if wave else {})}
+        logger.info("[lifeboard] An answer was spoken in %s seconds", seconds)
+        return (await self._insist(lambda: self._upload(path, path.name, key, voice), lambda: True)
+                and await self._tell_speech(speech, attachment=key))
+
+    async def _tell_speech(self, speech, **outcome):
+        # Another tap takes the place of one that failed.
+        return await self._insist(
+            lambda: self._request("PUT", f"{MESSAGES}/{speech.key}/speech", json=outcome), lambda: self.speeches.get(speech.key) is speech)
 
     def _is_review(self, text):
         # What Hermes changed in its own skills and memory, some time after an answer. It has no

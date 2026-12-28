@@ -1,7 +1,7 @@
-# A photo or file of a message. The original is kept for some time, and the
+# A photo, file or voice of a message. The original is kept for some time, and the
 # smaller copy of a photo stays. Both are in a folder of their own, because
 # neither can be made again from the vault.
-# See docs/decisions/0026-files-in-conversations.md
+# See docs/decisions/0026-files-in-conversations.md and 0028-voice-messages.md
 class Attachment < ApplicationRecord
   # The code is for the screen.
   class Refused < StandardError
@@ -13,6 +13,10 @@ class Attachment < ApplicationRecord
   KEPT = 30.days
   # After this, a file that isn't in a message was forgotten.
   WAITS = 1.day
+  # Seconds of something that was recorded or spoken.
+  VOICE = 1..600
+  # How loud it is in 64 equal parts of its time, from "0" to "f".
+  WAVE = /\A[0-9a-f]{64}\z/
   KEY = /\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/
   # The photos that have a smaller copy, and the format given to ImageMagick, so
   # that it never guesses one that can do more than draw.
@@ -25,6 +29,8 @@ class Attachment < ApplicationRecord
 
   scope :unsent, -> { where(message_id: nil) }
   scope :with_original, -> { where(original_deleted_at: nil) }
+  # What he said.
+  scope :recorded, -> { where(kind: "voice").joins(:message).where(messages: { author: "owner" }) }
 
   after_destroy_commit { [ original, small_copy ].compact.each { |file| FileUtils.rm_f(file) } }
 
@@ -46,7 +52,8 @@ class Attachment < ApplicationRecord
     # Can run at any time, and again after a failure.
     def clean_up
       unsent.where(created_at: ..WAITS.ago).find_each(&:discard)
-      with_original.joins(:message).where(messages: { sent_at: ..KEPT.ago }).find_each(&:delete_original)
+      # A voice can be newer than its message, when he asks to hear an old one.
+      with_original.joins(:message).where(created_at: ..KEPT.ago, messages: { sent_at: ..KEPT.ago }).find_each(&:delete_original)
       delete_strays("originals", with_original.pluck(:device_key))
       delete_strays("small", pluck(:digest))
     end
@@ -68,9 +75,19 @@ class Attachment < ApplicationRecord
   def small_copy = (self.class.folder("small").join("#{digest}.webp") if digest)
   def small_content = (small_copy.binread if small_copy&.file?)
   def opens? = self.class.opens?(content_type)
+  def original? = original_deleted_at.nil?
+  def voice? = kind == "voice"
 
   # Takes back a file that wasn't sent. False if it was, maybe a moment ago.
   def discard = with_lock { message_id.nil? && destroy! }
+
+  # What was understood of a voice, or nothing.
+  def transcribe(text)
+    transaction do
+      update!(transcript: text.to_s.strip.first(Message::LONGEST))
+      Change.record(message) if saved_changes?
+    end
+  end
 
   def delete_original
     transaction do
@@ -81,5 +98,5 @@ class Attachment < ApplicationRecord
     FileUtils.rm_f(original)
   end
 
-  def to_device = { id:, kind:, name:, type: content_type, bytes:, digest:, width:, height:, original: original_deleted_at.nil? }
+  def to_device = { id:, kind:, name:, type: content_type, bytes:, digest:, width:, height:, seconds:, wave:, transcript:, original: original? }
 end

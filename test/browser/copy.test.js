@@ -68,7 +68,7 @@ for (const type of [ chromium, webkit ]) {
       const copied = () => page.evaluate(() => window.written ?? navigator.clipboard.readText())
       const field = page.getByRole("textbox", { name: "Mensagem para Notas" })
       const last = page.locator(".bubble").last()
-      const button = last.getByRole("button")
+      const button = last.getByRole("button", { name: /^Copia/ })
       const said = last.getByRole("status")
       // Where the last block and its button are, inside the message.
       const places = () => last.evaluate((bubble) => {

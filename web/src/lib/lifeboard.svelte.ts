@@ -8,6 +8,7 @@ import { photoDigests } from "./files"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
 import { notifications } from "./notifications.svelte"
+import { holding } from "./recording.svelte"
 import { router } from "./router.svelte"
 import { Outdated, sync } from "./sync"
 import { withProjects, type ProjectTask } from "./tasks"
@@ -231,8 +232,8 @@ class Lifeboard {
 
   #wake() {
     // A new version waits for the next time Lifeboard is opened, so the screen
-    // never changes while it is being read.
-    if (this.#newVersion) return location.reload()
+    // never changes while it is being read, and nothing he recorded is lost.
+    if (this.#newVersion && !holding()) return location.reload()
     this.today = isoDate(new Date())
     this.now = Date.now()
     this.refresh()
@@ -246,7 +247,7 @@ class Lifeboard {
     // From a tap on a notification. The screen may already be giving its place to
     // a new version, which then has to open there.
     navigator.serviceWorker.addEventListener("message", ({ data }) => {
-      if (this.#newVersion) location.assign(data.open)
+      if (this.#newVersion && !holding()) location.assign(data.open)
       else router.go(data.open)
     })
     await navigator.serviceWorker.register("/sw.js").catch(() => {})

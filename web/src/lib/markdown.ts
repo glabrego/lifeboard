@@ -90,13 +90,13 @@ function decode(target: string): string {
 }
 
 // Only the words, for titles and other places without links.
-export const plain = (text: Inline): string => text.map((part) => {
+export const plain = (text: Inline, cover = "▒▒▒"): string => text.map((part) => {
   if (typeof part === "string") return part
-  if ("text" in part) return plain(part.text)
+  if ("text" in part) return plain(part.text, cover)
   if ("code" in part) return part.code
   if ("tag" in part) return `#${part.tag}`
-  if ("covered" in part) return "▒▒▒"
-  return plain("strong" in part ? part.strong : "em" in part ? part.em : part.mark)
+  if ("covered" in part) return cover
+  return plain("strong" in part ? part.strong : "em" in part ? part.em : part.mark, cover)
 }).join("")
 
 export function parseBlocks(text: string, growing = false): Block[] {

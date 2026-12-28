@@ -3,7 +3,7 @@ import type { Attachment, Message } from "../src/lib/db"
 import { describe, photoDigests, proportion, size } from "../src/lib/files"
 
 const file = (more: Partial<Attachment> = {}): Attachment =>
-  ({ id: 1, kind: "photo", name: "IMG_1.jpeg", type: "image/jpeg", bytes: 1, digest: "a", width: 1200, height: 1600, original: true, ...more })
+  ({ id: 1, kind: "photo", name: "IMG_1.jpeg", type: "image/jpeg", bytes: 1, digest: "a", width: 1200, height: 1600, seconds: null, wave: null, transcript: null, original: true, ...more })
 const pdf = file({ kind: "file", name: "roteiro.pdf", digest: null, width: null, height: null })
 
 test("says what a message without words has", () => {

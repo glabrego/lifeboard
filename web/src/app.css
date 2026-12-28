@@ -366,6 +366,40 @@ a.file:active { opacity: .55; }
 .bubble .file small { margin: 0; text-align: left; }
 .bubble video + .file, .bubble audio + .file, .file + *, .photos ~ .file, .photos ~ .text { margin-top: .5rem; }
 
+/* A voice: what he recorded, or an answer that is spoken. */
+/* The soft color can't be told from his bubble. */
+.voice { --rest: color-mix(in srgb, var(--graphite) 80%, var(--hair)); display: flex; align-items: center; gap: .7rem; max-width: 100%; }
+.voice button { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
+.voice button svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.voice time { min-width: 2rem; font: .8125rem var(--mono); color: var(--graphite); text-align: right; }
+.position { position: relative; flex: 1; min-width: 0; height: 2.75rem; cursor: pointer; touch-action: pan-y; }
+/* Without a wave. */
+.plain-bar::before { content: ""; position: absolute; inset: calc(50% - 1.5px) 0; border-radius: 2px; background: linear-gradient(to right, var(--ink) calc(var(--part) * 100%), var(--rest) 0); }
+.plain-bar::after { content: ""; position: absolute; top: calc(50% - .375rem); left: calc(var(--part) * 100% - .375rem); width: .75rem; height: .75rem; border-radius: 50%; background: var(--ink); }
+/* For the keyboard and screen readers. A finger uses the whole bar. */
+.position input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.position:has(:focus-visible) { outline: 2px solid var(--signal); outline-offset: 3px; }
+.bubble.owner .voice { width: 15.5rem; }
+.bubble.assistant .voice { width: 17rem; margin-top: .75rem; }
+.gone, .unheard { color: var(--graphite); font-size: .9375rem; }
+.bubble.assistant .gone { margin-top: .6rem; }
+.listen { position: relative; min-height: 0; padding: 0; border: 0; font: inherit; text-decoration: underline; text-underline-offset: .2em; }
+/* As high as a finger needs, without taking more room in the line. */
+.listen::after { content: ""; position: absolute; inset: -.65rem -.75rem -1rem; }
+
+.recording { flex: 1; min-width: 0; display: flex; align-items: center; gap: .7rem; height: 2.75rem; padding: 0 .95rem; border: 1px solid var(--signal); border-radius: 22px; }
+.recording b { flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--signal); }
+.recording time { font: .9375rem var(--mono); }
+.recording span { color: var(--graphite); font-size: .9375rem; }
+.recording.still { border-color: var(--soft); }
+.still b { background: var(--graphite); }
+.wave { flex: 1; min-width: 0; height: 100%; display: grid; align-items: center; overflow: hidden; color: var(--signal); }
+.wave svg { grid-area: 1 / 1; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
+.recording .wave { justify-items: end; }
+.still .wave { color: var(--graphite); }
+.position .rest { color: var(--rest); }
+.position .heard { color: var(--ink); clip-path: inset(0 calc(100% - var(--part) * 100%) 0 0); }
+
 /* Dark in both themes, as photos are looked at. */
 .viewer { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; background: #111; color: #ECEBE6; }
 .viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }

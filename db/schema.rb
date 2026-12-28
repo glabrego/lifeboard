@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_230500) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -33,6 +33,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
     t.datetime "original_deleted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "seconds"
+    t.text "transcript"
+    t.string "wave"
     t.index ["device_key"], name: "index_attachments_on_device_key", unique: true
     t.index ["digest"], name: "index_attachments_on_digest", unique: true
     t.index ["message_id"], name: "index_attachments_on_message_id"
@@ -260,6 +263,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_200000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.boolean "quiet", default: false, null: false
+    t.string "speech"
     t.index ["channel_id", "sent_at"], name: "index_messages_on_channel_id_and_sent_at"
     t.index ["device_key"], name: "index_messages_on_device_key", unique: true
     t.index ["state"], name: "index_messages_on_state"

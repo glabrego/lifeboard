@@ -3,6 +3,7 @@
   import { backupIsLate } from "./lib/backup"
   import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
+  import { pauseOthers } from "./lib/playing"
   import { router } from "./lib/router.svelte"
   import DayLog from "./parts/DayLog.svelte"
   import Coffee from "./screens/Coffee.svelte"
@@ -51,6 +52,8 @@
 </script>
 
 <svelte:head><title>{title ? `${title} · Lifeboard` : "Lifeboard"}</title></svelte:head>
+
+<svelte:document onplaycapture={({ target }) => pauseOthers(target)} />
 
 <main>
   {#if lifeboard.copy && !lifeboard.left && route.screen !== "search" && !channel}

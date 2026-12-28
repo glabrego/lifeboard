@@ -17,6 +17,9 @@ const REASONS: Record<string, string> = {
 
 const path = (key: string) => `/api/v1/attachments/${key}`
 
+// What the server can't know by itself about something he recorded.
+export interface Voice { seconds: number, wave: string | null }
+
 // A file chosen for a message, sent as it is. The key keeps it from being
 // stored twice.
 export class Upload {
@@ -28,7 +31,7 @@ export class Upload {
   readonly preview: string | null
   readonly stopping = new AbortController()
 
-  constructor(readonly name: string, readonly bytes: number, readonly file: File | null = null, readonly key: string = crypto.randomUUID()) {
+  constructor(readonly name: string, readonly bytes: number, readonly file: File | null = null, readonly key: string = crypto.randomUUID(), readonly voice: Voice | null = null) {
     this.preview = file?.type.startsWith("image/") ? URL.createObjectURL(file) : null
   }
 
@@ -37,9 +40,35 @@ export class Upload {
 
 export type Put = (upload: Upload, report: (part: number) => void, signal: AbortSignal) => Promise<Attachment>
 
-const sendIt: Put = ({ key, file }, report, signal) => sendFile(path(key), file!, report, signal)
-const deleteIt = (key: string): Promise<unknown> => send("DELETE", path(key))
-const wait = (time: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, time))
+export const sendIt: Put = ({ key, file, voice }, report, signal) =>
+  sendFile(path(key), file!, report, signal, voice ? { "X-Voice-Seconds": String(voice.seconds), ...(voice.wave ? { "X-Voice-Wave": voice.wave } : {}) } : {})
+export const deleteIt = (key: string): Promise<unknown> => send("DELETE", path(key))
+export const wait = (time: number): Promise<unknown> => new Promise((resolve) => setTimeout(resolve, time))
+
+// Tries again by itself while that can help. Returns whether it got there: if not,
+// it says why, unless he gave up on it.
+export async function deliver(upload: Upload, put: Put, pause: typeof wait): Promise<boolean> {
+  const { signal } = upload.stopping
+  upload.state = "going"
+  for (let tries = 0; !signal.aborted; tries += 1) {
+    upload.part = 0
+    try {
+      upload.attachment = await put(upload, (part) => { upload.part = part }, signal)
+      upload.state = "there"
+      return true
+    } catch (error) {
+      if (signal.aborted) break
+      const time = PAUSES[tries]
+      if (time === undefined || !passing(error)) {
+        upload.problem = (error instanceof Refused && REASONS[error.reason]) || "não chegou ao Lifeboard"
+        upload.state = "failed"
+        break
+      }
+      await pause(time)
+    }
+  }
+  return false
+}
 
 // The files of the message being written, in the order he chose them.
 export class Uploads {
@@ -117,27 +146,8 @@ export class Uploads {
   }
 
   async #send(upload: Upload) {
-    const { signal } = upload.stopping
     this.#going += 1
-    upload.state = "going"
-    for (let tries = 0; !signal.aborted; tries += 1) {
-      upload.part = 0
-      try {
-        upload.attachment = await this.put(upload, (part) => { upload.part = part }, signal)
-        upload.state = "there"
-        this.changed()
-        break
-      } catch (error) {
-        if (signal.aborted) break
-        const time = PAUSES[tries]
-        if (time === undefined || !passing(error)) {
-          upload.problem = (error instanceof Refused && REASONS[error.reason]) || "não chegou ao Lifeboard"
-          upload.state = "failed"
-          break
-        }
-        await this.pause(time)
-      }
-    }
+    if (await deliver(upload, this.put, this.pause)) this.changed()
     this.#going -= 1
     this.#next()
   }

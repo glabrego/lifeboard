@@ -136,15 +136,21 @@ export interface Channel { id: number, name: string, position: number, read_at: 
 
 // A photo or file of a message. The small copy is an image like the ones of the
 // log, and only photos have it. The original is deleted after some time.
+// A voice is what he recorded, with its transcript, or an answer that was spoken.
+// The transcript is null until it arrives, and empty when nobody understood it.
 export interface Attachment {
   id: number
-  kind: "photo" | "video" | "audio" | "file"
+  kind: "photo" | "video" | "audio" | "voice" | "file"
   name: string
   type: string
   bytes: number
   digest: string | null
   width: number | null
   height: number | null
+  seconds: number | null
+  // How loud a voice is, from its beginning to its end: 64 digits from 0 to f.
+  wave: string | null
+  transcript: string | null
   original: boolean
 }
 
@@ -154,6 +160,9 @@ export interface Message {
   author: "owner" | "assistant"
   text: string
   state: "waiting" | "delivered" | "writing" | "done"
+  // The spoken version of an answer: asked for, being made, or not possible. Null when
+  // nobody asked, and again when it is among the attachments.
+  speech: "asked" | "making" | "failed" | null
   sent_at: string
   questions: Question[]
   attachments: Attachment[]
@@ -194,7 +203,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 9
+export const SCHEMA = 10
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -225,6 +234,10 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(8).stores({}).upgrade((change) => change.table("messages").toCollection().modify((message) => {
     message.questions = message.question ? [ { text: null, outcome: null, result: null, ...message.question } ] : []
     delete message.question
+  }))
+  db.version(9).stores({}).upgrade((change) => change.table("messages").toCollection().modify((message) => {
+    message.speech = null
+    message.attachments = message.attachments.map((file: object) => ({ seconds: null, wave: null, transcript: null, ...file }))
   }))
   return db
 }

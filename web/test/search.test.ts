@@ -188,6 +188,14 @@ test("finds the files of a message by their names, and shows what it has", () =>
   expect(items.map(({ texts }) => texts)).toEqual([ [ "lista.txt" ], [ "Para ler", "roteiro.pdf" ], [ "Foto", "IMG_1.jpeg" ] ])
 })
 
+test("finds a voice by what was said, and never by the name of its file", () => {
+  const voice = (id: number, author: string, text: string, transcript: string | null) =>
+    ({ id, channel_id: 1, author, text, state: "done", sent_at: `${TODAY}T12:00:00Z`, questions: [] as Question[], attachments: [ { kind: "voice", name: "audio.m4a", transcript } ] }) as unknown as Message
+  const items = messageItems([ voice(1, "owner", "", "Li vinte páginas"), voice(2, "owner", "", null), voice(3, "assistant", "Anotei", null) ], [], TODAY)
+  expect(items.map(({ texts }) => texts)).toEqual([ [ "Anotei" ], [ "Áudio" ], [ "Li vinte páginas" ] ])
+  expect(search(items, "vinte paginas")).toEqual([ 1 ])
+})
+
 test("finds every suggestion of a message, and not what is covered in them", () => {
   const questions = [ { text: "**Pagar a água.** Cria a tarefa." }, { text: "Entrar na conta. Senha: ||segredo||" }, { text: null } ] as Question[]
   const message = (id: number, text: string) => ({ id, channel_id: 1, author: "assistant", text, state: "done", sent_at: `${TODAY}T12:00:00Z`, questions, attachments: [] as Attachment[] }) as Message

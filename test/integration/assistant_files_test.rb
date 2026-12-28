@@ -20,7 +20,7 @@ class AssistantFilesTest < ActionDispatch::IntegrationTest
     message = response.parsed_body["messages"].sole
     ids = Attachment.order(:position).ids
     assert_equal "", message["text"]
-    assert_equal [ { "id" => ids[0], "name" => "IMG_1301.jpeg", "type" => "image/jpeg", "bytes" => original.bytesize }, { "id" => ids[1], "name" => "relatório.pdf", "type" => "application/pdf", "bytes" => PDF.bytesize } ], message["attachments"]
+    assert_equal [ { "id" => ids[0], "kind" => "photo", "name" => "IMG_1301.jpeg", "type" => "image/jpeg", "bytes" => original.bytesize }, { "id" => ids[1], "kind" => "file", "name" => "relatório.pdf", "type" => "application/pdf", "bytes" => PDF.bytesize } ], message["attachments"]
 
     get "/api/v1/assistant/attachments/#{ids[0]}", headers: @token
     assert_response :success
