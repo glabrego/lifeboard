@@ -13,6 +13,18 @@ class PreviewTest < ActiveSupport::TestCase
     }.each { |text, preview| assert_equal preview, Preview.of(text) }
   end
 
+  # The list of conversations is tested with the same ones, in conversations.test.ts.
+  test "never shows what is covered" do
+    JSON.parse(Rails.root.join("test/fixtures/spoilers.json").read).each { |text, preview| assert_equal preview, Preview.of(text), text }
+  end
+
+  test "covers a text that ends after the preview" do
+    [ 140, 1500, 90_000 ].each do |size|
+      assert_equal "Quem é? ▒▒▒", Preview.of("Quem é? ||#{"Sirius " * (size / 7)}||")
+      assert_no_match(/Sirius/, Preview.of("#{"palavra " * 17}||#{"Sirius " * (size / 7)}||"))
+    end
+  end
+
   test "ends in a whole word" do
     preview = Preview.of("palavra " * 1000)
     assert_operator preview.size, :<=, 150

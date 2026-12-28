@@ -19,7 +19,7 @@
         <a href={conversationPath(channel.id)}>
           <strong>{channel.name}</strong>
           {#if last}<time datetime={last.sent_at}>{when(last.sent_at, lifeboard.today)}</time>{/if}
-          <p>{channel.working ? "Dobby está trabalhando…" : last ? `${last.author === "owner" ? "Você: " : ""}${oneLine(last.text)}` : "Nenhuma mensagem ainda"}</p>
+          <p>{channel.working ? "Dobby está trabalhando…" : last ? `${last.author === "owner" ? "Você: " : ""}${oneLine(last.text, last.state === "writing")}` : "Nenhuma mensagem ainda"}</p>
           {#if unread}<b><span class="visually-hidden">Não lidas: </span>{unread}</b>{/if}
         </a>
       </li>

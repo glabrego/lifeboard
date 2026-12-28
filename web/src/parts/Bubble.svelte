@@ -29,7 +29,7 @@
 <li id="message-{message.id}" class={[ "bubble", message.author ]}>
   <span class="visually-hidden">{message.author === "owner" ? "Você" : "Dobby"}:</span>
   <div class="text">
-    {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} />{/if}
+    {#if message.author === "owner"}<p class="plain">{message.text}</p>{:else}<EntryText text={message.text} growing={message.state === "writing"} />{/if}
   </div>
   {#if question}
     <div class="choices">

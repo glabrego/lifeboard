@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, expect, test } from "vitest"
 import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, unread, when } from "../src/lib/conversations"
 import type { Channel, Message } from "../src/lib/db"
@@ -33,6 +34,13 @@ test("puts the messages in order and in days", () => {
 
 test("shows a message in one line without Markdown", () => {
   expect(oneLine("**Pronto.** Veja:\n\n- [nota](https://example.com)\n- `código`")).toBe("Pronto. Veja: nota código")
+})
+
+// The notifications are tested with the same ones, in preview_test.rb.
+test("never shows what is covered", () => {
+  const texts: [ string, string ][] = JSON.parse(readFileSync("test/fixtures/spoilers.json", "utf8"))
+  for (const [ text, line ] of texts) expect(oneLine(text), text).toBe(line)
+  expect(oneLine("Quem é? ||Sirius", true)).toBe("Quem é? ▒▒▒")
 })
 
 test("keeps the draft and its key until it is sent", () => {

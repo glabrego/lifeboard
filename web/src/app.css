@@ -306,12 +306,22 @@ h1 + .weather { margin: -1.65rem 0 .85rem; color: var(--graphite); }
 .suggestions li + li { border-top: 1px solid var(--hair); }
 .suggestions li[aria-selected="true"] { background: var(--hair); }
 .suggestions li:active { opacity: .55; }
-.suggestions strong { font: 500 .9375rem var(--mono); }
-.suggestions em { grid-column: 3; font: normal .75rem var(--mono); color: var(--graphite); }
+/* With their own line height, or the rows would grow when the font arrives, and the marked one leave the sight. */
+.suggestions strong { font: 500 .9375rem/1.25rem var(--mono); }
+.suggestions em { grid-column: 3; font: normal .75rem/1.25rem var(--mono); color: var(--graphite); }
 .suggestions p { grid-column: 1 / -1; font-size: .875rem; color: var(--graphite); }
 .suggestions strong, .suggestions small, .suggestions p { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .round { flex: none; display: grid; place-items: center; width: 2.75rem; padding: 0; }
 .round svg { width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The same size covered or not, so nothing moves with the tap. */
+.spoiler { padding: .15em .45em; border-radius: 5px; background: var(--hair); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.spoiler:focus { outline: none; }
+.covered { background: repeating-linear-gradient(135deg, var(--soft) 0 4px, color-mix(in srgb, var(--soft) 80%, var(--ink)) 4px 8px); box-shadow: inset 0 0 0 1px var(--graphite); cursor: pointer; user-select: none; -webkit-user-select: none; }
+.covered:focus-visible { outline: 2px solid var(--signal); }
+.covered:active { opacity: .55; }
+/* Out of the sight of screen readers, of copying and of the taps too. */
+.covered > span { visibility: hidden; }
 
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
