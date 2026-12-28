@@ -43,3 +43,6 @@ node_modules/
 *.pem
 *.p12
 /config/credentials.yml.enc
+
+# Python leaves these beside the plugin.
+__pycache__/

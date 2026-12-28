@@ -96,6 +96,7 @@ write_skill("status", "Never offered as a skill.")
     "def register(ctx):\n    ctx.register_command('estufa', lambda text: 'ok', description='Abre a estufa', args_hint='<horas>')\n")
 
 from agent.i18n import t
+from agent.secret_scope import get_secret
 from agent.skill_bundles import resolve_bundle_command_key
 from agent.skill_commands import resolve_skill_command_key
 from approval import clarify_gateway
@@ -892,7 +893,25 @@ async def check_voices(transport, plugin, adapter, owner, channel, feed, receive
     tts_tool.text_to_speech_tool = lambda text, output_path: json.dumps({"success": True, "file_path": "a.mp3", "file_paths": ["a.mp3", "b.mp3"]})
     await post(f"messages/{broken}/speech")
     await speech_became(broken, "failed")
-    tts_tool.text_to_speech_tool = make
+
+    # Both services have the keys of his Hermes, although this is outside of a turn.
+    (HOME / ".env").write_text("VOZ_API_KEY=inventada\n")
+    hear, keys = transcriber.transcribe_audio, []
+
+    def with_key(service):
+        def run(*arguments, **options):
+            keys.append(get_secret("VOZ_API_KEY"))
+            return service(*arguments, **options)
+        return run
+    tts_tool.text_to_speech_tool, transcriber.transcribe_audio = with_key(make), with_key(hear)
+    keyed = int((await transport.send(Outbound("notas", "Com a chave"))).message_id)
+    await post(f"messages/{keyed}/speech")
+    await true(lambda: len(keys) == 1 and not transport.speeches)
+    count = len(received)
+    await record("Com a chave também")
+    await true(lambda: len(received) == count + 1)
+    assert keys == ["inventada"] * 2, keys
+    tts_tool.text_to_speech_tool, transcriber.transcribe_audio = make, hear
 
     # Without a wave it is still a voice.
     wave_of, plugin.wave_of = plugin.wave_of, lambda path: 1 / 0

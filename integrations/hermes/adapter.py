@@ -36,6 +36,7 @@ import httpx
 
 from gateway.platform_adapter import AdapterFactory, ApprovalCard, Attachment, ChatInfo, ClarifyCard, Inbound, Media, Receipt, platform_settings
 from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_extra_from_env
+from hermes_constants import get_hermes_home
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +234,7 @@ class LifeboardTransport:
     def __init__(self, config, client=None):
         extra = platform_settings(config).extra
         self.extra = dict(extra)
+        self.home = get_hermes_home()
         self.prompts = dict(extra.get("channel_prompts") or {})
         headers = {"Authorization": f"Bearer {extra_or_secret(config.extra, 'token', 'LIFEBOARD_CHAT_TOKEN')}"}
         if extra.get("host"):
@@ -515,7 +517,8 @@ class LifeboardTransport:
         if media:
             try:
                 from gateway.run_inbound_transcription import remember_gate_transcript, transcribe_one_clip
-                transcript, _ = await transcribe_one_clip(media[0].path)
+                with self._own_keys():
+                    transcript, _ = await transcribe_one_clip(media[0].path)
                 if transcript:
                     # Found by the content of the file, because Hermes copies it.
                     await asyncio.to_thread(remember_gate_transcript, media[0].path, transcript)
@@ -723,7 +726,8 @@ class LifeboardTransport:
             # The program that makes it can't be ended, and may still be writing there.
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
                 try:
-                    voice = await asyncio.wait_for(asyncio.to_thread(make_voice, speech.text, Path(folder)), LONGEST_SPEECH)
+                    with self._own_keys():
+                        voice = await asyncio.wait_for(asyncio.to_thread(make_voice, speech.text, Path(folder)), LONGEST_SPEECH)
                 except Exception as error:
                     # Never the text, nor what the service said about it.
                     logger.warning("[lifeboard] An answer wasn't spoken (%s)", type(error).__name__)
@@ -733,6 +737,11 @@ class LifeboardTransport:
                     await self._tell_speech(speech, failed=True)
             if self.speeches.get(speech.key) is speech:
                 del self.speeches[speech.key]
+
+    def _own_keys(self):
+        """The keys of the services that he uses. Hermes only opens them during a turn, and this is outside."""
+        from agent.runtime_scope import bind_profile_scope
+        return bind_profile_scope(self.home)
 
     async def _deliver(self, speech, path, seconds, wave):
         """It is made only once. What is tried again is the delivery, with the same key."""
