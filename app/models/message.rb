@@ -32,5 +32,5 @@ class Message < ApplicationRecord
 
   def to_notification = { title: channel.name, body: Preview.of(text), path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
-  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device }
+  def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device, attachments: [] }
 end

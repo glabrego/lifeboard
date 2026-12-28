@@ -4,7 +4,7 @@ import type { Channel, Message } from "../src/lib/db"
 
 const at = (day: number, hour: number) => new Date(2030, 0, day, hour).toISOString()
 const message = (id: number, sent_at: string, more: Partial<Message> = {}): Message =>
-  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, question: null, ...more })
+  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", sent_at, question: null, attachments: [], ...more })
 const channel = (read_at: string | null) => ({ id: 1, name: "Notas", position: 1, read_at, working: false }) as Channel
 
 const kept = new Map<string, string>()

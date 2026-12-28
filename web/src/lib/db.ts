@@ -134,6 +134,20 @@ export interface EventEdit {
 // A conversation with the assistant.
 export interface Channel { id: number, name: string, position: number, read_at: string | null, working: boolean }
 
+// A photo or file of a message. The small copy is an image like the ones of the
+// log, and only photos have it. The original is deleted after some time.
+export interface Attachment {
+  id: number
+  kind: "photo" | "video" | "audio" | "file"
+  name: string
+  type: string
+  bytes: number
+  digest: string | null
+  width: number | null
+  height: number | null
+  original: boolean
+}
+
 export interface Message {
   id: number
   channel_id: number
@@ -142,6 +156,7 @@ export interface Message {
   state: "waiting" | "delivered" | "writing" | "done"
   sent_at: string
   question: Question | null
+  attachments: Attachment[]
 }
 
 // Buttons under a message. It closes when answered or not needed anymore.
@@ -171,7 +186,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 7
+export const SCHEMA = 8
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
