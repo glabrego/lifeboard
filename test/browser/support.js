@@ -57,6 +57,16 @@ export async function stop() {
   await exited
 }
 
+// Errors in the page, without the ones WebKit reports for downloads that were
+// still going on when the test left the page.
+export function errorsIn(page) {
+  const errors = []
+  page.on("pageerror", ({ message }) => {
+    if (!/^Context is stopped$|\/api\/v1\/\S+ due to access control checks\.$/.test(message)) errors.push(message)
+  })
+  return errors
+}
+
 export async function eventually(check, timeout = 15000) {
   const limit = Date.now() + timeout
   for (;;) {
