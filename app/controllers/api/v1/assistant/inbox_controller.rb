@@ -27,8 +27,9 @@ class Api::V1::Assistant::InboxController < Api::V1::Assistant::BaseController
   private
     def pending
       {
-        messages: Message.waiting.includes(:channel).map { |message|
-          { id: message.id, channel: message.channel.key, name: message.channel.name, text: message.text }
+        messages: Message.waiting.includes(:channel, :attachments).map { |message|
+          { id: message.id, channel: message.channel.key, name: message.channel.name, text: message.text,
+            attachments: message.attachments.map { |file| { id: file.id, name: file.name, type: file.content_type, bytes: file.bytes } } }
         },
         answers: Question.to_deliver.includes(:options, message: :channel).map { |question|
           { key: question.key, channel: question.message.channel.key, value: question.options.find(&:chosen).value }

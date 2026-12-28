@@ -6,6 +6,11 @@ class Message < ApplicationRecord
   # His wait until the assistant takes them. The assistant's grow while written.
   STATES = { "owner" => %w[ waiting delivered ], "assistant" => %w[ writing done ] }.freeze
   LONGEST = 100_000
+  # How long after a message its files can still come. The assistant sends each one
+  # by itself, after the text.
+  TOGETHER = 1.minute
+  # How a notification says what came without text.
+  FILES = { "photo" => %w[ Foto fotos ], "video" => %w[ Vídeo vídeos ], "audio" => %w[ Áudio áudios ] }.freeze
 
   belongs_to :channel
   has_one :question, dependent: :destroy
@@ -31,7 +36,24 @@ class Message < ApplicationRecord
     end
   end
 
-  def to_notification = { title: channel.name, body: Preview.of(text), path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
+  # Whether he should be told about the text before it, and not about this file.
+  # Once he has seen that text, the file is what is new.
+  def goes_with_the_last?
+    last = channel.messages.order(:id).last
+    return false if text.present? || attachments.empty? || last.nil? || last.author == "owner"
+
+    last.updated_at > TOGETHER.ago && (!last.quiet || last.attachments.any?) && (channel.read_at.nil? || channel.read_at < last.updated_at)
+  end
+
+  def to_notification = { title: channel.name, body: Preview.of(text).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
   def to_device = { id:, channel_id:, author:, text:, state:, sent_at: sent_at.iso8601(3), question: question&.to_device, attachments: attachments.map(&:to_device) }
+
+  private
+    def files_in_words
+      one, many = FILES[attachments.first&.kind] if attachments.map(&:kind).uniq.one?
+      return "#{attachments.size} #{many || "arquivos"}" if attachments.many?
+
+      one || attachments.first&.name.to_s.truncate(Preview::LONGEST)
+    end
 end

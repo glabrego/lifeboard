@@ -10,6 +10,9 @@ class Attachment < ApplicationRecord
 
   LARGEST = 100.megabytes
   MOST = 10
+  KEPT = 30.days
+  # After this, a file that isn't in a message was forgotten.
+  WAITS = 1.day
   KEY = /\A[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/
   # The photos that have a smaller copy, and the format given to ImageMagick, so
   # that it never guesses one that can do more than draw.
@@ -21,6 +24,7 @@ class Attachment < ApplicationRecord
   belongs_to :message, optional: true
 
   scope :unsent, -> { where(message_id: nil) }
+  scope :with_original, -> { where(original_deleted_at: nil) }
 
   after_destroy_commit { [ original, small_copy ].compact.each { |file| FileUtils.rm_f(file) } }
 
@@ -39,7 +43,25 @@ class Attachment < ApplicationRecord
     # What a browser can open without running anything.
     def opens?(type) = PHOTOS.key?(type) || type.start_with?("video/", "audio/") || type == "application/pdf"
 
+    # Can run at any time, and again after a failure.
+    def clean_up
+      unsent.where(created_at: ..WAITS.ago).find_each(&:discard)
+      with_original.joins(:message).where(messages: { sent_at: ..KEPT.ago }).find_each(&:delete_original)
+      delete_strays("originals", with_original.pluck(:device_key))
+      delete_strays("small", pluck(:digest))
+    end
+
     def folder(name) = Rails.configuration.x.files_path.join(name)
+
+    private
+      # Left by something that stopped in the middle. What is new may still be
+      # arriving, and have no record yet.
+      def delete_strays(name, known)
+        known = known.to_set
+        folder(name).glob("*").each do |file|
+          file.delete if file.mtime < WAITS.ago && !known.include?(file.basename(".webp").to_s)
+        end
+      end
   end
 
   def original = self.class.folder("originals").join(device_key)
@@ -49,6 +71,15 @@ class Attachment < ApplicationRecord
 
   # Takes back a file that wasn't sent. False if it was, maybe a moment ago.
   def discard = with_lock { message_id.nil? && destroy! }
+
+  def delete_original
+    transaction do
+      update!(original_deleted_at: Time.current)
+      # Files are sent to the devices with their message.
+      Change.record(message)
+    end
+    FileUtils.rm_f(original)
+  end
 
   def to_device = { id:, kind:, name:, type: content_type, bytes:, digest:, width:, height:, original: original_deleted_at.nil? }
 end

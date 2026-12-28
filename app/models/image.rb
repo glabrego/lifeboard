@@ -61,13 +61,13 @@ class Image < ApplicationRecord
     end
 
     # Writes the smaller copy, and returns its width and height, or nothing if it
-    # can't. "from" is the name of a file, or "-" for the content.
-    def convert(from, to:, content: "")
+    # can't. "from" is how to read it: the name of a file, or "-" for the content.
+    def convert(*from, to:, content: "")
       to.dirname.mkpath
       partial = to.sub_ext(".#{SecureRandom.hex(4)}.partial")
       size, error, status = ONE_AT_A_TIME.synchronize do
         Open3.capture3(
-          "magick", *LIMITS, from, "-auto-orient", "-resize", "#{WIDTH}x>", "-strip", "-quality", "75",
+          "magick", *LIMITS, *from, "-auto-orient", "-resize", "#{WIDTH}x>", "-strip", "-quality", "75",
           "-format", "%w %h", "-write", "info:-", "webp:#{partial}", stdin_data: content, binmode: true, rlimit_cpu: LONGEST
         )
       end

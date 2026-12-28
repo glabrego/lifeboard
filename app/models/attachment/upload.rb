@@ -8,6 +8,8 @@ class Attachment::Upload
   # What has to be left on the disk, which isn't only for Lifeboard.
   SPARE = 2.gigabytes
   LONGEST_NAME = 200
+  # JPEG can be opened at a fraction of its size, much faster and with less memory.
+  HINT = [ "-define", "jpeg:size=#{2 * Image::WIDTH}x#{2 * Image::WIDTH}" ].freeze
 
   def self.free
     Open3.capture2("df", "-Pk", Rails.configuration.x.files_path.to_s).first[/(\d+)\s+\d+%/, 1].to_i.kilobytes
@@ -70,7 +72,7 @@ class Attachment::Upload
       format = Attachment::PHOTOS[@attachment.content_type] or return
       # The content of a key never changes, so neither does this name.
       @attachment.digest = Digest::SHA256.hexdigest(@attachment.device_key).first(32)
-      size = Image.convert("#{format}:#{@attachment.original}[0]", to: @attachment.small_copy)
+      size = Image.convert(*HINT, "#{format}:#{@attachment.original}[0]", to: @attachment.small_copy)
       @attachment.width, @attachment.height = size
       @attachment.digest = nil unless size
       size

@@ -1,7 +1,12 @@
 class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseController
+  include RefusesFiles
+
   def create
     message = Message.transaction do
-      channel.messages.create!(author: "assistant", text: params[:text].to_s, state:, quiet: params[:quiet] == true, sent_at: Time.current).tap do |created|
+      attachments = Attachment.to_send(params[:attachments])
+      channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:).tap do |created|
+        created.quiet = params[:quiet] == true || created.goes_with_the_last?
+        created.save!
         created.ask(**question) if params[:question]
       end
     end

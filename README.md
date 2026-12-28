@@ -17,8 +17,8 @@ events and the conversations with my assistant can be searched from any screen.
 - **Open-Meteo:** the weather for the next hours, in the last city of the weather
   line of the daily notes. It needs no account.
 - **Assistant:** optional. Conversations with [Hermes](https://github.com/NousResearch/hermes-agent),
-  which connects to Lifeboard through a [plugin](integrations/hermes). Its answers
-  can also arrive as notifications.
+  which connects to Lifeboard through a [plugin](integrations/hermes), with photos and
+  files both ways. Its answers can also arrive as notifications.
 - **API:** Rails and SQLite. It imports the data and tells each device what
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
@@ -70,8 +70,9 @@ tailscale serve --bg --https=8443 http://127.0.0.1:3400
 ```
 
 `bin/install` creates the settings and the root key in `~/.config/lifeboard`.
-The database lives in `~/.local/share/lifeboard`. Both are outside this folder,
-and the application refuses to start if the database isn't.
+The database and the files of the conversations live in `~/.local/share/lifeboard`.
+Both are outside this folder, and the application refuses to start if the database
+isn't.
 
 Tasks of work can be left out on weekends and holidays. Add the name of their
 area to `~/.config/lifeboard/lifeboard.env`, as `LIFEBOARD_WORK_AREA=Name`.
@@ -92,6 +93,9 @@ a password manager:
 bin/root-key copy     # to the clipboard, for 90 seconds
 bin/root-key check    # compares the saved copy with the key in use
 ```
+
+The photos and files of the conversations aren't in it. If the disk fails they are lost,
+except what was saved to the vault.
 
 To restore on a new machine, run `bin/root-key save` before `bin/install`. Then,
 with Lifeboard stopped:
@@ -154,6 +158,10 @@ first.
 
 Typing `/` in a conversation lists the commands and skills of Hermes. The plugin sends
 the list when it connects, and again when it changes.
+
+Each photo or file can have up to 100 MB. The originals are deleted 30 days after they
+were sent, and a small copy of each photo stays. The reasons are in
+[0026](docs/decisions/0026-files-in-conversations.md).
 
 `integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
 
