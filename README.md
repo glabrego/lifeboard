@@ -171,6 +171,9 @@ a minute. Any other answer of up to 10,000 characters has a button for that. **T
 spoken goes to the speech service set in Hermes**, in `tts`, except what is between `||`.
 
 It needs `ffmpeg` where Hermes runs. Leave `voice.auto_tts` of Hermes off, or each answer comes twice.
+The plugin takes the sound without compression and makes an AAC of 128 kbps. Hermes refuses more than
+10 MB of it, about three and a half minutes, so set `tts.delivery_profiles.default.max_file_bytes` to
+41943040 for the long answers.
 The audio is deleted after 30 days, and the transcript stays. The reasons are in
 [0028](docs/decisions/0028-voice-messages.md).
 

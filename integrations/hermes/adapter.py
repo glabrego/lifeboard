@@ -88,6 +88,8 @@ MEASURING = 60
 LONGEST_VOICE = 600
 # How many parts the wave of a voice has, and samples in each second to measure them.
 PARTS = 64
+# Of the audio of an answer, in each second. A minute has about 1 MB.
+BITS = "128k"
 RATE = 8000
 ANSI = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?|[@-_])")
 # What he reads when the program itself didn't say it.
@@ -178,12 +180,12 @@ def make_voice(text, folder):
     """The audio of an answer, made by the service chosen in Hermes, which can charge for it. With it, its
     seconds and its wave. Hermes takes out the Markdown."""
     from tools.tts_tool import text_to_speech_tool
-    made = json.loads(text_to_speech_tool(text=text, output_path=str(folder / "resposta.mp3")))
+    made = json.loads(text_to_speech_tool(text=text, output_path=str(folder / "original.wav")))
     files = made.get("file_paths") or [made.get("file_path")]
     # Hermes joins the parts of a long text. More than one file is a part without the rest.
     if not made.get("success") or len(files) != 1:
         raise ValueError("Hermes didn't make one file")
-    path = Path(files[0])
+    path = compress(files[0], folder / "resposta.m4a")
     seconds = float(measure("ffprobe", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)))
     try:
         wave = wave_of(path)
@@ -192,6 +194,13 @@ def make_voice(text, folder):
         logger.warning("[lifeboard] A voice has no wave (%s)", type(error).__name__)
         wave = None
     return path, min(max(round(seconds), 1), LONGEST_VOICE), wave
+
+
+def compress(source, path):
+    """Hermes would make a small MP3, in which a voice sounds muffled. So it is asked for the sound as it was
+    made, and this makes a file that an iPhone plays."""
+    measure("ffmpeg", "-i", str(source), "-vn", "-ac", "1", "-c:a", "aac", "-b:a", BITS, "-movflags", "+faststart", str(path))
+    return path
 
 
 def wave_of(path):

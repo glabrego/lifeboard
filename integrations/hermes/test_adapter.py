@@ -867,9 +867,12 @@ async def check_voices(transport, plugin, adapter, owner, channel, feed, receive
     folders = set(Path(tempfile.gettempdir()).iterdir())
     answer_id = await turn("Vou procurar", "Achei **duas**. Quem é? ||Sirius||\n\n- [nota](https://example.com/a)")
     file = await voice_of(answer_id)
-    assert (file["type"], file["name"], file["seconds"], len(file["wave"]), file["transcript"]) == ("audio/mpeg", "resposta.mp3", 4, 64, None), file
+    assert (file["type"], file["name"], file["seconds"], len(file["wave"]), file["transcript"]) == ("audio/mp4", "resposta.m4a", 4, 64, None), file
     assert set(file["wave"][:30]) == {"0"} and set(file["wave"][34:62]) <= {"e", "f"}, file["wave"]
-    assert (await owner.get(f"/api/v1/attachments/{file['id']}/original")).content == TONE.read_bytes()
+    heard = HOME / "ouvida.m4a"
+    heard.write_bytes((await owner.get(f"/api/v1/attachments/{file['id']}/original")).content)
+    codec = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(heard)], capture_output=True, check=True)
+    assert codec.stdout.strip() == b"aac", codec.stdout
     said = " ".join(lines("faladas")[len(before):])
     assert "Achei duas" in said and "nota" in said and not any(sign in said for sign in ("Sirius", "▒", "|", "*", "procurar")), said
     await true(lambda: not transport.speeches)
