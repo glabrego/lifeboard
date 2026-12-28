@@ -155,16 +155,23 @@ class LifeboardTransport:
             if ("answer", answer["key"]) not in self.taken:
                 self.taken.add(("answer", answer["key"]))
                 await self._answered(answer)
+        arrived = []
         for message in news["messages"]:
+            arrived.append(message["id"])
             # It comes again when the confirmation below was lost.
             if ("message", message["id"]) not in self.taken:
+                if message["text"].startswith("/"):
+                    # Before it runs: a restart ends this process, and would come again in the next one.
+                    await self._confirm(news, arrived)
                 self.taken.add(("message", message["id"]))
                 self.names[message["channel"]] = message["name"]
                 await dispatch(self._inbound(message["channel"], message["text"], str(message["id"])))
-        await self._request("PUT", "/api/v1/assistant/inbox", json={
-            "messages": [message["id"] for message in news["messages"]],
-            "answers": [answer["key"] for answer in news["answers"]], "stops": news["stops"]})
+        await self._confirm(news, arrived)
         self.taken.clear()
+
+    async def _confirm(self, news, messages):
+        await self._request("PUT", "/api/v1/assistant/inbox", json={
+            "messages": messages, "answers": [answer["key"] for answer in news["answers"]], "stops": news["stops"]})
 
     def _inbound(self, channel, text, message_id=None):
         return Inbound(

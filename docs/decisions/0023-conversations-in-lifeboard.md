@@ -34,6 +34,9 @@ conversations.
   can't write in his name or change what he wrote.
 - A message is given to the plugin until it confirms that it arrived. Each one has a
   key made by the device, so that trying again doesn't send it twice.
+- A command, such as `/restart`, is confirmed before it runs. Confirmed after, it
+  could come again when the assistant is back, and restart it again. In exchange, a
+  command can be lost if the assistant stops at that moment, and he sends it again.
 - Requests for news are held until there are some: up to 10 seconds for a device
   with a conversation open, and 20 for the plugin. An answer is shown while it is
   written, without another kind of connection.

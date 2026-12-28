@@ -53,9 +53,11 @@ async def main():
     # Hermes found everything that the transport can do.
     assert type(adapter).__name__ == "CardEditDeleteTypingProcessingAdapter", type(adapter).__name__
     transport = factory.create(platform)
-    received, failures = [], []
+    received, failures, states = [], [], {}
 
     async def dispatch(message):
+        if message.message_id and message.kind == "command":
+            states[message.message_id] = await state(message.message_id)
         received.append(message)
 
     async def report_failure(reason, *, retryable=True):
@@ -84,6 +86,26 @@ async def main():
 
         await owner.post(f"/api/v1/channels/{channel['id']}/stop")
         assert ((await arrived(2)).text, received[1].kind) == ("/stop", "command")
+
+        # A command is confirmed before it runs, or a restart would come again after it.
+        async def state(message_id):
+            return next(message["state"] for message in (await feed())["messages"]["saved"] if str(message["id"]) == message_id)
+
+        confirm, refusals = transport._request, []
+
+        async def refuse_once(method, path, **options):
+            if method == "PUT" and not refusals:
+                refusals.append([message.text for message in received])
+                raise httpx.ConnectError("Lifeboard stopped")
+            return await confirm(method, path, **options)
+
+        transport._request = refuse_once
+        await owner.post(f"/api/v1/channels/{channel['id']}/messages", json={"text": "/restart", "key": str(uuid.uuid4())})
+        assert ((await arrived(3)).text, received[2].kind) == ("/restart", "command")
+        assert refusals == [["Oi", "/stop"]], "It ran without being confirmed"
+        assert states[received[2].message_id] == "delivered"
+        await asyncio.sleep(1)
+        assert len(received) == 3, [message.text for message in received]
 
         # A text that grows.
         await transport.typing("notas", True, thread_id=None)
