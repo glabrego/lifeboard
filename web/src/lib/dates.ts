@@ -23,6 +23,10 @@ export function dayAndDate(iso: string): string {
   return `${new Date(year, month - 1, day).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}, ${shortDate(iso)}`
 }
 
+// The same, with the year when it isn't the current one.
+export const dayAndYear = (iso: string, today: string) =>
+  dayAndDate(iso) + (iso.slice(0, 4) === today.slice(0, 4) ? "" : `/${iso.slice(0, 4)}`)
+
 // Says the year only when it isn't the current one.
 export function heading(iso: string, today = iso): string {
   const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]

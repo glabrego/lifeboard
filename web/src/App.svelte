@@ -8,6 +8,7 @@
   import Coffees from "./screens/Coffees.svelte"
   import Device from "./screens/Device.svelte"
   import Home from "./screens/Home.svelte"
+  import Search from "./screens/Search.svelte"
   import Tasks from "./screens/Tasks.svelte"
   import Workout from "./screens/Workout.svelte"
   import Workouts from "./screens/Workouts.svelte"
@@ -35,7 +36,7 @@
     if (coffee) return fullName(coffee)
     if (workout) return workout.title
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", device: "Aparelho", home: "", coffee: "", workout: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", home: "", coffee: "", workout: "", missing: "" }[route.screen]
   })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
@@ -43,6 +44,9 @@
 <svelte:head><title>{title ? `${title} · Lifeboard` : "Lifeboard"}</title></svelte:head>
 
 <main>
+  {#if lifeboard.copy && !lifeboard.left && route.screen !== "search"}
+    <a class="to-search" href="/busca" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg></a>
+  {/if}
   {#if lifeboard.offline && lifeboard.copy}
     <p class="notice" role="status">Sem conexão com o Lifeboard. {age}.</p>
   {:else if lifeboard.copy?.failing}
@@ -67,6 +71,8 @@
     <Home />
   {:else if route.screen === "day"}
     {#key route.date}<DayLog date={route.date} />{/key}
+  {:else if route.screen === "search"}
+    <Search />
   {:else if route.screen === "tasks"}
     <Tasks />
   {:else if route.screen === "coffees"}

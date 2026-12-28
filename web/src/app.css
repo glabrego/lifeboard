@@ -161,6 +161,33 @@ progress::-moz-progress-bar { background: var(--ink); }
 
 footer { border-top: 1px solid var(--hair); padding-top: 1rem; }
 
+/* Floats at the top right, so a title or the row of days makes room for it and nothing moves down. */
+main { display: flow-root; }
+.to-search { float: right; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin: .5rem -.6rem 0 .25rem; color: var(--graphite); -webkit-touch-callout: none; }
+.to-search svg, .search svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.to-search:active { opacity: .55; }
+.to-search ~ .notice { display: flow-root; }
+.search { position: relative; margin: .75rem 0 1rem; }
+.search input { width: 100%; min-height: 3rem; padding: .5rem 3rem .5rem 1rem; border: 1px solid var(--soft); border-radius: 12px; background: none; color: inherit; font: 1.0625rem var(--sans); appearance: none; }
+.search input:focus { outline: 1px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
+.search input::placeholder { color: var(--graphite); opacity: 1; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search button { position: absolute; inset: 0 0 0 auto; display: grid; place-items: center; width: 3rem; padding: 0; border: 0; color: var(--graphite); }
+.filter button[aria-pressed="true"] small { color: inherit; }
+.search ~ .about { margin-bottom: 1.75rem; }
+.results { margin-bottom: 1rem; }
+.results li + li { border-top: 1px solid var(--hair); }
+.results a { display: block; padding: .8rem 0; text-decoration: none; overflow-wrap: anywhere; }
+.results a:active { opacity: .55; }
+.results p { margin-top: .15rem; }
+.results p + p { margin-top: .35rem; padding-left: .8rem; border-left: 2px solid var(--soft); font-size: .9375rem; color: var(--graphite); }
+.results mark { background: color-mix(in srgb, var(--signal) 22%, transparent); color: var(--ink); border-radius: 2px; }
+/* The entry opened from a result. */
+.log li { scroll-margin-top: calc(1rem + env(safe-area-inset-top)); }
+.revealed > div { animation: 2.5s ease-out revealed; }
+@keyframes revealed { from, 40% { background: color-mix(in srgb, var(--signal) 14%, transparent); box-shadow: 0 0 0 .4rem color-mix(in srgb, var(--signal) 14%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .revealed > div { animation-timing-function: step-end; } }
+
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }

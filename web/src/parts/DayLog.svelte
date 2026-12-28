@@ -42,7 +42,7 @@
   {#if day?.entries.length}
     <ol class="log">
       {#each day.entries as entry (entry.id)}
-        <li>
+        <li id="entry-{entry.id}">
           {#if entry.time}<time datetime="{date}T{entry.time}">{entry.time}</time>{/if}
           <div>
             <EntryText text={entry.text} />

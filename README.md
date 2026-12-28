@@ -4,7 +4,7 @@ A dashboard of my life. It runs on my own machine, collects its own data, and
 opens instantly on any of my devices, even offline.
 
 It shows my daily log, tasks, workouts and coffee, read from the notes of an
-Obsidian vault.
+Obsidian vault, and searches the log and the tasks from any screen.
 
 ## How it works
 
