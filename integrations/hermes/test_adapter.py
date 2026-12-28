@@ -140,7 +140,8 @@ async def main():
         bodies, request = [], transport._request
 
         async def follow(method, path, **options):
-            bodies.append(options.get("json"))
+            if path == "/api/v1/assistant/messages":
+                bodies.append(options["json"])
             return await request(method, path, **options)
 
         transport._request = follow
