@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { lifeboard } from "../lib/lifeboard.svelte"
-  import { countByType, excerpt, find, index, logItems, taskItems, TYPES, words as wordsOf, type Piece, type Type } from "../lib/search"
+  import { countByType, eventItems, excerpt, find, index, logItems, taskItems, TYPES, words as wordsOf, type Piece, type Type } from "../lib/search"
 
   const STEP = 30
   interface Search { text: string, type: Type | "", limit: number }
@@ -12,7 +12,8 @@
   // Made when the search is opened, and again only when the data changes.
   const items = $derived(index([
     ...logItems(lifeboard.days, lifeboard.today),
-    ...taskItems(lifeboard.tasks, lifeboard.today, vault)
+    ...taskItems(lifeboard.tasks, lifeboard.today, vault),
+    ...eventItems(lifeboard.events, lifeboard.today)
   ]))
 </script>
 
@@ -30,7 +31,8 @@
   const counts = $derived({ "": found.length, ...countByType(found) })
   const chosen = $derived(search.type ? found.filter(({ type }) => type === search.type) : found)
   const total = $derived(countByType(items))
-  const options = [ [ "", "Tudo" ], ...Object.entries(TYPES) ] as [ Type | "", string ][]
+  // A type without anything, such as events before Google is connected, isn't offered.
+  const options = $derived([ [ "", "Tudo" ], ...Object.entries(TYPES).filter(([ type ]) => total[type as Type]) ] as [ Type | "", string ][])
 
   // The first text is always shown, the others only when they matched.
   const shown = (texts: string[]) => texts.map((text) => excerpt(text, words))
@@ -48,7 +50,7 @@
 <form class="search" role="search" onsubmit={(event) => { event.preventDefault(); field.blur() }}>
   <input
     type="search" bind:this={field} bind:value={search.text} oninput={() => { search.limit = STEP }}
-    aria-label="Buscar no log e nas tarefas" placeholder="Buscar no log e nas tarefas"
+    aria-label="Buscar no log, nas tarefas e nos compromissos" placeholder="Log, tarefas e compromissos"
     enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
   >
   {#if search.text}
@@ -89,7 +91,7 @@
   {/if}
 {:else}
   <p class="about">
-    Procura em {count(total.log, "registro", "registros")} do log{lifeboard.days[0] ? `, desde ${lifeboard.days[0].date.slice(0, 4)},` : ""} e em {count(total.tasks, "tarefa", "tarefas")}.
+    Procura em {count(total.log, "registro", "registros")} do log{lifeboard.days[0] ? `, desde ${lifeboard.days[0].date.slice(0, 4)},` : ""} e em {count(total.tasks, "tarefa", "tarefas")}{total.events ? ", além dos compromissos" : ""}.
     Acentos, maiúsculas e a ordem das palavras não importam.
   </p>
 {/if}

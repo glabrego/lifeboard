@@ -9,6 +9,11 @@ Rails.application.configure do
   config.x.work_area = "Trabalho"
   config.x.owner = "dona@example.com"
 
+  # Made-up keys: only production has something to protect.
+  config.active_record.encryption.primary_key = "made-up primary key"
+  config.active_record.encryption.deterministic_key = "made-up deterministic key"
+  config.active_record.encryption.key_derivation_salt = "made-up salt"
+
   # Settings specified here will take precedence over those in config/application.rb.
 
   # While tests run files are not watched, reloading is not necessary.

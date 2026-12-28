@@ -6,6 +6,11 @@ Rails.application.configure do
   # There is no Tailscale in development, and the vault is made up.
   config.x.owner = :anyone
 
+  # Made-up keys: only production has something to protect.
+  config.active_record.encryption.primary_key = "made-up primary key"
+  config.active_record.encryption.deterministic_key = "made-up deterministic key"
+  config.active_record.encryption.key_derivation_salt = "made-up salt"
+
   # Make code changes take effect immediately without server restart.
   config.enable_reloading = true
 

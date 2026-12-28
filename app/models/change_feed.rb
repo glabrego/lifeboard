@@ -3,8 +3,11 @@
 class ChangeFeed
   # Raise it when the shape of the data changes, together with SCHEMA in
   # web/src/lib/db.ts. Devices then get the new front end and start over.
-  SCHEMA = 4
-  COLLECTIONS = { days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task }.freeze
+  SCHEMA = 5
+  COLLECTIONS = {
+    days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task,
+    calendars: Calendar, events: Event, event_edits: EventEdit
+  }.freeze
 
   def initialize(epoch: nil, since: 0, limit: 2000)
     @limit = limit
@@ -23,7 +26,8 @@ class ChangeFeed
         source: {
           read_at: Source.vault.read_at&.iso8601, failing: Source.vault.failing?,
           vault: Rails.configuration.x.vault_path.basename.to_s
-        }
+        },
+        google: Source.google.then { |google| { read_at: google.read_at&.iso8601, failing: google.failing? } }
       }
     end
   end

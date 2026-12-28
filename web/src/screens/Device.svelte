@@ -2,13 +2,14 @@
   import { count } from "../lib/coffee"
   import { dateTime } from "../lib/dates"
   import { lifeboard } from "../lib/lifeboard.svelte"
+  import GoogleAgenda from "../parts/GoogleAgenda.svelte"
 
   const status = $derived.by(() => {
     if (lifeboard.left) return lifeboard.copy ? "Apagando…" : "Nenhum dado guardado, porque você apagou."
     if (!lifeboard.copy) return lifeboard.syncing ? "Baixando seus dados…" : "Nenhum dado guardado ainda."
     if (!lifeboard.copy.complete) return "Cópia incompleta. Ela continua quando houver conexão."
-    const { days, tasks, coffees, brews, copy } = lifeboard
-    const content = [ count(days.length, "dia de log", "dias de log"), count(tasks.length, "tarefa", "tarefas"), count(coffees.length, "café", "cafés") ].join(", ")
+    const { days, tasks, events, coffees, brews, copy } = lifeboard
+    const content = [ count(days.length, "dia de log", "dias de log"), count(tasks.length, "tarefa", "tarefas"), count(events.length, "compromisso", "compromissos"), count(coffees.length, "café", "cafés") ].join(", ")
     return `Textos completos: ${content} e ${count(brews.length, "extração", "extrações")}${copy.readAt ? `. Dados de ${dateTime(copy.readAt)}` : ""}.`
   })
   const images = $derived.by(() => {
@@ -40,6 +41,8 @@
     {/if}
   </p>
 </section>
+
+<GoogleAgenda />
 
 <section>
   <h2>No iPhone</h2>

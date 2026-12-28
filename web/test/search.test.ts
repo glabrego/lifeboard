@@ -1,7 +1,8 @@
 import { expect, test } from "vitest"
-import type { Card, Entry } from "../src/lib/db"
+import type { Calendar, Card, Entry } from "../src/lib/db"
+import { withEdits } from "../src/lib/events"
 import type { LogDay } from "../src/lib/log"
-import { countByType, excerpt, find, fold, index, logItems, taskItems, words, type Item } from "../src/lib/search"
+import { countByType, eventItems, excerpt, find, fold, index, logItems, taskItems, words, type Item } from "../src/lib/search"
 import type { ProjectTask } from "../src/lib/tasks"
 
 const TODAY = "2030-01-10"
@@ -95,8 +96,30 @@ test("what is still to be done comes first, then the latest", () => {
 
 test("counts each type", () => {
   const items = [ ...log("casa", "rua"), ...taskItems([ task(1, "a"), task(2, "b") ], TODAY, "vault") ]
-  expect(countByType(find(index(items), words("casa")))).toEqual({ log: 1, tasks: 2 })
-  expect(countByType([])).toEqual({ log: 0, tasks: 0 })
+  expect(countByType(find(index(items), words("casa")))).toEqual({ log: 1, tasks: 2, events: 0 })
+  expect(countByType([])).toEqual({ log: 0, tasks: 0, events: 0 })
+})
+
+test("searches events, and a series only once", () => {
+  const calendars: Calendar[] = [ { id: 1, name: "Pessoal", kind: "details" }, { id: 2, name: "Oficina", kind: "busy" } ]
+  const event = (id: number, calendar_id: number, series_id: string, date: string, title: string | null = null) => ({
+    id, calendar_id, series_id, external_id: series_id === "one" ? "one" : `${series_id}_${date.replaceAll("-", "")}T120000Z`,
+    title, location: title && "Rua Um, 1", starts_at: `${date}T12:00:00Z`, ends_at: `${date}T13:00:00Z`, all_day: false
+  })
+  const edit = (id: number, external_id: string | null, title: string) => ({ id, calendar_id: 2, series_id: "weekly", external_id, title, location: null, note: null })
+  const events = withEdits([
+    event(1, 1, "one", "2030-01-08", "Dentista"),
+    ...[ "2029-12-27", "2030-01-03", "2030-01-10", "2030-01-17", "2030-01-24" ].map((date, i) => event(10 + i, 2, "weekly", date)),
+    event(20, 2, "unnamed", "2030-01-11")
+  ], calendars, [ edit(1, null, "Reunião do ateliê"), edit(2, "weekly_20300117T120000Z", "Reunião de cerâmica") ])
+  const items = eventItems(events, TODAY)
+
+  expect(search(items, "reuniao")).toEqual([ 12, 13 ])
+  expect(search(items, "dentista rua")).toEqual([ 1 ])
+  expect(search(items, "ocupado")).toEqual([])
+  expect(items.find(({ id }) => id === 12)).toMatchObject({ ahead: true, name: "Oficina", href: "/compromissos/12", about: expect.stringMatching(/^Compromisso em qui, 10\/01, \d\d:00, se repete$/) })
+  // After the last one, it is still found.
+  expect(search(eventItems(events, "2030-03-01"), "atelie")).toEqual([ 14 ])
 })
 
 test("marks what matched as it was written", () => {

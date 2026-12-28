@@ -1,7 +1,7 @@
 // Changes sent to the server. Nothing is kept to be sent later: without a
 // connection the change just doesn't happen. See docs/decisions/0017.
 
-export type Method = "POST" | "PATCH" | "PUT" | "DELETE"
+export type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
 
 // The server couldn't be reached, so it isn't known if the change was made.
 export class Unreachable extends Error {}

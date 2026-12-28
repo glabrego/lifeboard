@@ -1,5 +1,7 @@
 import type { Table } from "dexie"
-import { SCHEMA, type Brew, type Coffee, type Database, type Day, type Entry, type Project, type Task } from "./db"
+import {
+  SCHEMA, type Brew, type Calendar, type CalendarEvent, type Coffee, type Database, type Day, type Entry, type EventEdit, type Project, type Task
+} from "./db"
 
 interface Collection<T> { saved: T[], deleted: number[] }
 
@@ -12,8 +14,10 @@ export interface Changes {
   collections: {
     days: Collection<Day>, entries: Collection<Entry>, coffees: Collection<Coffee>, brews: Collection<Brew>
     projects: Collection<Project>, tasks: Collection<Task>
+    calendars: Collection<Calendar>, events: Collection<CalendarEvent>, event_edits: Collection<EventEdit>
   }
   source: { read_at: string | null, failing: boolean, vault: string }
+  google: { read_at: string | null, failing: boolean }
 }
 
 // The server sends data this version of the front end doesn't understand.
@@ -61,7 +65,7 @@ async function save(db: Database, changes: Changes, startedAt: number | undefine
     await db.state.put({
       key: "copy", schema: changes.schema, epoch: changes.epoch, cursor: changes.cursor,
       complete: !changes.more, readAt: changes.source.read_at, failing: changes.source.failing,
-      vault: changes.source.vault
+      vault: changes.source.vault, google: changes.google
     })
   })
 }

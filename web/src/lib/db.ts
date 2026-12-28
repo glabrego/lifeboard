@@ -101,6 +101,35 @@ export interface Task {
   done_on: string | null
 }
 
+// One that only shares when he is busy has no titles or places.
+export interface Calendar { id: number, name: string, kind: "details" | "busy" }
+
+// An event as it is in Google: see events.ts for how it is shown. The times are
+// in UTC. When it takes the whole day they are dates, and the end is the day
+// after the last one.
+export interface CalendarEvent {
+  id: number
+  calendar_id: number
+  external_id: string
+  series_id: string
+  title: string | null
+  location: string | null
+  starts_at: string
+  ends_at: string
+  all_day: boolean
+}
+
+// What he wrote about a day of a series or, without external_id, all of it.
+export interface EventEdit {
+  id: number
+  calendar_id: number
+  series_id: string
+  external_id: string | null
+  title: string | null
+  location: string | null
+  note: string | null
+}
+
 // How far this device's copy goes.
 export interface Copy {
   key: "copy"
@@ -111,10 +140,11 @@ export interface Copy {
   readAt: string | null
   failing: boolean
   vault: string
+  google: { read_at: string | null, failing: boolean }
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 4
+export const SCHEMA = 5
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -123,6 +153,9 @@ export type Database = Dexie & {
   brews: EntityTable<Brew, "id">
   projects: EntityTable<Project, "id">
   tasks: EntityTable<Task, "id">
+  calendars: EntityTable<Calendar, "id">
+  events: EntityTable<CalendarEvent, "id">
+  event_edits: EntityTable<EventEdit, "id">
   state: EntityTable<Copy, "key">
 }
 
@@ -131,6 +164,7 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(1).stores({ coffees: "id", brews: "id", state: "key" })
   db.version(2).stores({ days: "id", entries: "id" })
   db.version(3).stores({ projects: "id", tasks: "id" })
+  db.version(4).stores({ calendars: "id", events: "id", event_edits: "id" })
   return db
 }
 

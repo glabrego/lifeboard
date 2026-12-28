@@ -7,6 +7,7 @@
   import Coffee from "./screens/Coffee.svelte"
   import Coffees from "./screens/Coffees.svelte"
   import Device from "./screens/Device.svelte"
+  import Event from "./screens/Event.svelte"
   import Home from "./screens/Home.svelte"
   import Search from "./screens/Search.svelte"
   import Tasks from "./screens/Tasks.svelte"
@@ -27,16 +28,19 @@
   function current(path: string) {
     if (router.path === path) return "page"
     if (path === "/" && route.screen === "day") return "true"
+    if (path === "/tarefas" && route.screen === "event") return "true"
     return path !== "/" && router.path.startsWith(`${path}/`) ? "true" : undefined
   }
 
   const coffee = $derived(route.screen === "coffee" ? lifeboard.coffeesById.get(route.id) : undefined)
   const workout = $derived(route.screen === "workout" ? lifeboard.workouts.find(({ id }) => id === route.id) : undefined)
+  const event = $derived(route.screen === "event" ? lifeboard.events.find(({ id }) => id === route.id) : undefined)
   const title = $derived.by(() => {
     if (coffee) return fullName(coffee)
     if (workout) return workout.title
+    if (event) return event.title
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", home: "", coffee: "", workout: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
   })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
@@ -83,6 +87,8 @@
     <Workouts />
   {:else if workout}
     {#key workout.id}<Workout logged={workout} />{/key}
+  {:else if event}
+    {#key event.id}<Event {event} />{/key}
   {:else}
     <h1>Não encontrei esta página</h1>
     <p><a href="/">Ir para o início</a></p>
