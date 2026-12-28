@@ -6,8 +6,10 @@ and a made-up owner, "dona@example.com". Never run it against the one in use.
 
 import asyncio
 import json
+import logging
 import os
 import shutil
+import sys
 import uuid
 from pathlib import Path
 
@@ -21,17 +23,43 @@ HOME = Path(os.environ["HERMES_HOME"])
 assert not (HOME / "config.yaml").exists(), "HERMES_HOME has to be an empty directory"
 shutil.copytree(Path(__file__).parent, HOME / "plugins/lifeboard", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
 (HOME / "config.yaml").write_text(json.dumps({
-    "plugins": {"enabled": ["lifeboard"]},
+    "plugins": {"enabled": ["lifeboard", "estufa"]},
     "streaming": {"enabled": True},
     "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}}}},
 }))
 
+
+
+def write_skill(name, description):
+    file = HOME / "skills/casa" / name / "SKILL.md"
+    file.parent.mkdir(parents=True)
+    file.write_text(f"---\nname: {name}\ndescription: {description}\n---\nInvented.\n")
+
+
+# Longer than what Discord takes, to be sure that its name isn't cut.
+LONG = "regar-as-plantas-da-varanda-e-da-estufa"
+write_skill("regar-plantas", "Rega as plantas da varanda.")
+write_skill(LONG, "Rega tudo.")
+# Hermes answers these names itself.
+write_skill("status", "Never offered as a skill.")
+(HOME / "skill-bundles").mkdir()
+(HOME / "skill-bundles/jardim.yaml").write_text("name: jardim\ndescription: Cuida do jardim.\nskills: [regar-plantas]\n")
+(HOME / "skill-bundles/topic.yaml").write_text("name: topic\nskills: [regar-plantas]\n")
+(HOME / "plugins/estufa").mkdir()
+(HOME / "plugins/estufa/plugin.yaml").write_text("name: estufa\nversion: 1.0.0\ndescription: Invented.\n")
+(HOME / "plugins/estufa/__init__.py").write_text(
+    "def register(ctx):\n    ctx.register_command('estufa', lambda text: 'ok', description='Abre a estufa', args_hint='<horas>')\n")
+
 from agent.i18n import t
+from agent.skill_bundles import resolve_bundle_command_key
+from agent.skill_commands import resolve_skill_command_key
 from approval import clarify_gateway
 from gateway.config import Platform, load_gateway_config
 from gateway.platform_adapter import ClarifyCard, Media, Outbound
 from gateway.platform_registry import platform_registry
+from hermes_cli.commands import COMMAND_REGISTRY, is_gateway_known_command
 from hermes_cli.plugins import discover_plugins
+
 OWNER = {"Tailscale-User-Login": "dona@example.com", "X-Lifeboard": "1"}
 
 
@@ -44,6 +72,107 @@ async def until(check, seconds=10):
     raise AssertionError("Timed out")
 
 
+async def check_commands(transport, plugin, feed, lose_connection):
+    """The list of Hermes reaches Lifeboard, and again only when it changes."""
+    sent, looked, warnings, answers = [], [], [], []
+    request, available = transport._request, plugin.available_commands
+
+    async def follow(method, path, **options):
+        if path == "/api/v1/assistant/commands":
+            sent.append(options["json"]["commands"])
+            if answers:
+                raise httpx.HTTPStatusError("", request=httpx.Request(method, URL), response=httpx.Response(answers[0]))
+        return await request(method, path, **options)
+
+    def look():
+        looked.append(1)
+        return available()
+
+    async def looked_again():
+        count = len(looked)
+
+        async def enough():
+            return len(looked) >= count + 3
+        await until(enough)
+
+    async def shown():
+        return {command["name"]: command for command in (await feed())["commands"]["saved"]}
+
+    def reached(name):
+        async def there():
+            commands = await shown()
+            return commands if name in commands else None
+        return until(there)
+
+    commands = await reached("regar-plantas")
+    here = {command.name: command for command in COMMAND_REGISTRY if not command.cli_only}
+    assert {"restart", "status", "new"} <= set(here) - {"start", "topic"} <= set(commands), set(here) - set(commands)
+    assert not {"start", "topic", "clear", "quit"} & set(commands), "Not for this platform"
+    new = commands["new"]
+    assert (new["kind"], new["hint"], new["description"], new["aliases"]) == ("command", here["new"].args_hint, here["new"].describe(), ["reset"]), new
+    assert "reset" not in commands
+    skill = commands["regar-plantas"]
+    assert (skill["kind"], skill["description"], skill["hint"]) == ("skill", "Rega as plantas da varanda.", ""), skill
+    assert (commands["status"]["kind"], commands["jardim"]["kind"], commands[LONG]["kind"]) == ("command", "skill", "skill")
+    assert (commands["estufa"]["kind"], commands["estufa"]["hint"]) == ("command", "<horas>")
+    # Each of them is found by what the gateway asks when it is typed.
+    for name in commands:
+        assert is_gateway_known_command(name) or resolve_bundle_command_key(name) or resolve_skill_command_key(name), name
+
+    plugin.logger.addHandler(handler := logging.Handler())
+    handler.emit = lambda record: warnings.append(record.getMessage())
+    transport._request, plugin.available_commands = follow, look
+    await looked_again()
+    assert not sent, "Sent again without a change"
+
+    write_skill("podar-roseira", "Poda a roseira.")
+    after = await reached("podar-roseira")
+    assert len(sent) == 1
+    assert {name: command["id"] for name, command in after.items() if name in commands} == {name: command["id"] for name, command in commands.items()}
+
+    # When the connection comes back, Lifeboard may be another one.
+    await lose_connection()
+
+    async def told():
+        return len(sent) == 2
+    await until(told)
+    warnings.clear()
+
+    # An older Lifeboard doesn't have where to put it.
+    answers.append(404)
+    write_skill("colher-tomates", "Colhe os tomates.")
+
+    async def refused():
+        return len(sent) == 3
+    await until(refused)
+    await looked_again()
+    assert (len(sent), warnings) == (3, [])
+
+    # One that fails is tried again, and logged once.
+    answers[0] = 500
+    write_skill("adubar-horta", "Aduba a horta.")
+
+    async def tried():
+        return len(sent) >= 6
+    await until(tried)
+    assert len(warnings) == 1, warnings
+    answers.clear()
+    await reached("adubar-horta")
+
+    # So does a Hermes that changed. The rest goes on: see what comes after this.
+    warnings.clear()
+
+    def broken():
+        looked.append(1)
+        raise ImportError("Hermes changed")
+
+    plugin.available_commands = broken
+    await looked_again()
+    assert len(warnings) == 1, warnings
+    transport._request = request
+    plugin.logger.removeHandler(handler)
+
+
 async def main():
     discover_plugins()
     platform = load_gateway_config().platforms[Platform("lifeboard")]
@@ -53,6 +182,8 @@ async def main():
     # Hermes found everything that the transport can do.
     assert type(adapter).__name__ == "CardEditDeleteTypingProcessingAdapter", type(adapter).__name__
     transport = factory.create(platform)
+    plugin = sys.modules[type(transport).__module__]
+    plugin.LOOK_AGAIN = 0.2
     received, failures, states = [], [], {}
 
     async def dispatch(message):
@@ -72,6 +203,26 @@ async def main():
 
         channel = next(channel for channel in (await feed())["channels"]["saved"] if channel["name"] == "Notas")
         assert await transport.connect(dispatch, report_failure=report_failure, is_reconnect=False)
+
+        async def lose_connection():
+            request, lost = transport._request, []
+
+            async def lose_once(method, path, **options):
+                if method == "GET" and not lost:
+                    lost.append(path)
+                    raise httpx.ConnectError("Lifeboard stopped")
+                return await request(method, path, **options)
+            transport._request = lose_once
+            # Ends the request that is waiting for news.
+            await owner.post(f"/api/v1/channels/{channel['id']}/stop")
+
+            async def happened():
+                return lost
+            await until(happened)
+            transport._request = request
+
+        await check_commands(transport, plugin, feed, lose_connection)
+        received.clear()
 
         async def arrived(count):
             async def enough():

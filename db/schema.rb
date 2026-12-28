@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_150000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -93,6 +93,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["note_id"], name: "index_coffees_on_note_id", unique: true
+  end
+
+  create_table "command_aliases", force: :cascade do |t|
+    t.integer "command_id", null: false
+    t.string "name", null: false
+    t.index ["command_id", "name"], name: "index_command_aliases_on_command_id_and_name", unique: true
+  end
+
+  create_table "commands", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "kind", null: false
+    t.string "description", default: "", null: false
+    t.string "hint", default: "", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_commands_on_name", unique: true
   end
 
   create_table "days", force: :cascade do |t|
@@ -320,6 +336,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
 
   add_foreign_key "brews", "coffees"
   add_foreign_key "coffees", "notes"
+  add_foreign_key "command_aliases", "commands"
   add_foreign_key "days", "notes"
   add_foreign_key "event_edits", "calendars"
   add_foreign_key "events", "calendars"

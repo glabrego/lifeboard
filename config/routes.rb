@@ -22,6 +22,7 @@ Rails.application.routes.draw do
         resource :inbox, only: %i[ show create update ], controller: "inbox"
         resources :messages, only: %i[ create update destroy ]
         resources :channels, only: :update, param: :key
+        resource :commands, only: :update
         resources :questions, only: :destroy, param: :key, constraints: { key: /[^\/]+/ }
       end
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false

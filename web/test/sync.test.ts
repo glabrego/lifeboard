@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto"
+import { Dexie } from "dexie"
 import { afterEach, beforeEach, expect, test } from "vitest"
 import { openDatabase, SCHEMA, type Brew, type Coffee, type Database, type Day } from "../src/lib/db"
 import { Outdated, sync, type Changes } from "../src/lib/sync"
@@ -10,7 +11,7 @@ function changes(part: Partial<Changes> & { days?: Day[], coffees?: Coffee[], br
   const { days = [], coffees = [], brews = [], gone = [], ...rest } = part
   return {
     schema: SCHEMA, epoch: "a", reset: false, cursor: 1, more: false,
-    collections: { days: { saved: days, deleted: [] }, entries: { saved: [], deleted: [] }, coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] }, projects: { saved: [], deleted: [] }, tasks: { saved: [], deleted: [] }, calendars: { saved: [], deleted: [] }, events: { saved: [], deleted: [] }, event_edits: { saved: [], deleted: [] }, channels: { saved: [], deleted: [] }, messages: { saved: [], deleted: [] } },
+    collections: { days: { saved: days, deleted: [] }, entries: { saved: [], deleted: [] }, coffees: { saved: coffees, deleted: gone }, brews: { saved: brews, deleted: [] }, projects: { saved: [], deleted: [] }, tasks: { saved: [], deleted: [] }, calendars: { saved: [], deleted: [] }, events: { saved: [], deleted: [] }, event_edits: { saved: [], deleted: [] }, channels: { saved: [], deleted: [] }, messages: { saved: [], deleted: [] }, commands: { saved: [], deleted: [] } },
     google: { read_at: null, failing: false },
     source: { read_at: "2030-01-10T12:00:00-03:00", failing: false, vault: "vault" }, ...rest
   }
@@ -100,4 +101,24 @@ test("replaces a copy in an older shape, and keeps it until then", async () => {
   expect(asked).toEqual([ "/api/v1/changes" ])
   expect(await names()).toEqual([ "Coffee 2" ])
   expect(await db.days.count()).toBe(1)
+})
+
+test("gives a place to the commands in a copy made before them", async () => {
+  const name = db.name
+  const old = new Dexie(name)
+  old.version(5).stores({ days: "id", entries: "id", coffees: "id", brews: "id", projects: "id", tasks: "id", calendars: "id", events: "id", event_edits: "id", channels: "id", messages: "id", state: "key" })
+  await old.table("coffees").put(coffee(1, "Before"))
+  await old.table("state").put({ key: "copy", schema: 6, epoch: "a", cursor: 5, complete: true })
+  old.close()
+
+  expect(await names()).toEqual([ "Before" ])
+  expect(await db.commands.count()).toBe(0)
+
+  const everything = changes({ reset: true, cursor: 6, coffees: [ coffee(1, "After") ] })
+  everything.collections.commands.saved = [ { id: 1, name: "new", kind: "command", description: "", hint: "", aliases: [ "reset" ] } ]
+  const { asked, get } = server(everything)
+  await sync(db, get)
+  expect(asked).toEqual([ "/api/v1/changes" ])
+  expect(await names()).toEqual([ "After" ])
+  expect((await db.commands.toArray()).map(({ name }) => name)).toEqual([ "new" ])
 })
