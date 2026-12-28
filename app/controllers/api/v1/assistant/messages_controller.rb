@@ -5,7 +5,8 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
         created.ask(**question) if params[:question]
       end
     end
-    message.question ? NotifyJob.soon(message.channel, message.question) : news(message.channel)
+    # Without buttons, the assistant says that it is waiting for him.
+    message.question || params[:waiting] == true ? NotifyJob.soon(message.channel, message) : news(message.channel)
     render json: { id: message.id }, status: :created
   end
 

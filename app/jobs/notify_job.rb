@@ -8,11 +8,12 @@ class NotifyJob < ApplicationJob
 
   discard_on ActiveJob::DeserializationError
 
-  def self.soon(channel, question = nil) = set(wait: WAIT).perform_later(channel, question)
+  def self.soon(channel, asking = nil) = set(wait: WAIT).perform_later(channel, asking)
 
-  def perform(channel, question = nil)
-    message = question ? question.message : channel.messages.ended.last
-    return if message.nil? || (question ? !question.open? : channel.working)
+  # With the message that asks, when there is one.
+  def perform(channel, asking = nil)
+    message = asking || channel.messages.ended.last
+    return if message.nil? || (asking ? asking.question&.open? == false : channel.working)
     # Also when nobody is told, so it doesn't come up later as if it were new.
     return unless channel.settle(message.id) && channel.notifies
 

@@ -44,6 +44,14 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     assert_equal [ "Publicado" ], told
   end
 
+  test "neither does a question that he answers by writing" do
+    working true
+    write "Quais?\n\n- 1: Pão\n- 2: Leite", waiting: true
+    assert_equal [ "Quais? 1: Pão 2: Leite" ], told
+    working false
+    assert_empty told
+  end
+
   test "a turn that ends in a question isn't told twice" do
     working true
     ask "Posso publicar?"

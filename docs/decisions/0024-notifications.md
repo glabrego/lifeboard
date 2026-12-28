@@ -22,7 +22,8 @@ notification for each would be noise.
   are written here with Ruby's OpenSSL, and tested with the official example. They
   are about a hundred lines, less to follow than one more dependency.
 - **The server decides when to notify**, and every push shows a notification:
-  - a question with buttons, even in the middle of a turn;
+  - a question, even in the middle of a turn. One without buttons is sent as text, and
+    the plugin says that the assistant is waiting for him;
   - the end of a turn, with its last message;
   - a message in a channel where the assistant isn't working, such as a reminder.
 - Each channel keeps `settled_message_id`: the last message that he saw to the end or
