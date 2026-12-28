@@ -4,6 +4,7 @@ import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
 import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, type Copy, type Message } from "./db"
 import { withEdits, type Appointment } from "./events"
+import { photoDigests } from "./files"
 import { IMAGES, keepImages, type Progress } from "./images"
 import { assemble, digests, type LogDay } from "./log"
 import { notifications } from "./notifications.svelte"
@@ -215,15 +216,15 @@ class Lifeboard {
     const left = () => localStorage.getItem(LEFT) !== null
     if (!globalThis.caches || left()) return
 
-    const { copy, days } = await db.transaction("r", db.state, db.days, db.entries, async () => ({
-      copy: await db.state.get("copy"), days: assemble(await db.days.toArray(), await db.entries.toArray())
+    const { copy, days, messages } = await db.transaction("r", db.state, db.days, db.entries, db.messages, async () => ({
+      copy: await db.state.get("copy"), days: assemble(await db.days.toArray(), await db.entries.toArray()), messages: await db.messages.toArray()
     }))
     // Half of the text would make the images of the other half look unused.
     if (!copy?.complete) return
     const version = `${copy.epoch} ${copy.cursor}`
     if (this.#imagesOf === version) return
 
-    await keepImages(digests(days), await caches.open(IMAGES), (progress) => { this.images = progress }, left).catch(() => {})
+    await keepImages([ ...photoDigests(messages), ...digests(days) ], await caches.open(IMAGES), (progress) => { this.images = progress }, left).catch(() => {})
     if (left()) await caches.delete(IMAGES)
     else if (this.images?.kept === this.images?.total) this.#imagesOf = version
   }

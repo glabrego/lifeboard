@@ -212,6 +212,8 @@ export function openDatabase(name = "lifeboard"): Database {
   db.version(4).stores({ calendars: "id", events: "id", event_edits: "id" })
   db.version(5).stores({ channels: "id", messages: "id" })
   db.version(6).stores({ commands: "id" })
+  // What is already here is shown until the new copy arrives, or without a connection.
+  db.version(7).stores({}).upgrade((change) => change.table("messages").toCollection().modify({ attachments: [] }))
   return db
 }
 

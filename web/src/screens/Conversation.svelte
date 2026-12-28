@@ -1,10 +1,12 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte"
-  import { explain, send as request } from "../lib/api"
-  import { byDay, dayName, keepDraft, ordered, readDraft, unread } from "../lib/conversations"
+  import { explain, Refused, send as request } from "../lib/api"
+  import { byDay, dayName, ordered, unread } from "../lib/conversations"
   import type { Channel } from "../lib/db"
+  import { draftOf } from "../lib/draft.svelte"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import Bubble from "../parts/Bubble.svelte"
+  import ChosenFiles from "../parts/ChosenFiles.svelte"
   import CommandList from "../parts/CommandList.svelte"
 
   let { channel }: { channel: Channel } = $props()
@@ -21,20 +23,22 @@
   const first = $derived(target ? Math.min(all.findIndex((message) => message.id === target), all.length - shown) : all.length - shown)
   const days = $derived(byDay(all.slice(Math.max(first, 0))))
 
-  const draft = readDraft(id)
-  let text = $state(draft.text)
-  let key = draft.key
+  const draft = draftOf(id)
+  const files = draft.files
   let sending = $state(false)
   let stopping = $state(false)
-  let problem = $state("")
+  let problem = $state(draft.lost.length ? `Não chegaram ao Lifeboard antes de ele fechar: ${draft.lost.join(", ")}. Escolha de novo.` : "")
+  draft.lost.length = 0
   let page: HTMLElement
   let list: HTMLElement
+  let picker: HTMLInputElement
   let field: HTMLTextAreaElement = $state()!
   let commands: CommandList
   let atEnd = true
 
   const online = $derived(!lifeboard.offline && lifeboard.copy?.assistant?.online !== false)
-  const ready = $derived(text.trim() !== "")
+  const started = $derived(draft.text.trim() !== "" || files.list.length > 0)
+  const ready = $derived(started && files.list.every(({ state }) => state === "there"))
 
   $effect(() => lifeboard.follow())
 
@@ -51,8 +55,12 @@
     view?.addEventListener("resize", fit)
     view?.addEventListener("scroll", fit)
     window.addEventListener("resize", fit)
+    // The form grows with the text and the files, and takes the place from the messages.
+    const shape = new ResizeObserver(() => { if (atEnd) toEnd() })
+    shape.observe(list)
     grow()
     return () => {
+      shape.disconnect()
       view?.removeEventListener("resize", fit)
       view?.removeEventListener("scroll", fit)
       window.removeEventListener("resize", fit)
@@ -91,13 +99,13 @@
   }
 
   function typed() {
-    keepDraft(id, { text, key })
+    draft.keep()
     grow()
   }
 
   // The focus comes first, while an iPhone still takes it as part of the tap.
   async function write(whole: string, cursor: number) {
-    text = whole
+    draft.text = whole
     field.focus()
     await tick()
     field.setSelectionRange(cursor, cursor)
@@ -116,19 +124,47 @@
     sending = true
     problem = ""
     try {
-      await lifeboard.change("POST", `/api/v1/channels/${id}/messages`, { text, key })
-      text = ""
-      keepDraft(id, { text, key })
-      key = crypto.randomUUID()
+      const chosen = files.list
+      await lifeboard.change("POST", `/api/v1/channels/${id}/messages`, { text: draft.text, key: draft.key, attachments: chosen.map(({ key }) => key) })
+      draft.sent(chosen)
       atEnd = true
       await tick()
       grow()
       toEnd()
     } catch (error) {
-      problem = lifeboard.offline ? "Não foi enviada. Ela fica guardada aqui, e você pode tentar de novo." : explain(error)
+      const missing = error instanceof Refused && error.reason === "missing_attachment"
+      if (missing) files.missing()
+      problem = missing ? "Não foi enviada, porque um arquivo já tinha sido apagado do Lifeboard. Isso acontece depois de um dia sem enviar." :
+        lifeboard.offline ? "Não foi enviada. Ela fica guardada aqui, e você pode tentar de novo." : explain(error)
     } finally {
       sending = false
     }
+  }
+
+  // They arrive as they are: nothing here resizes or converts them.
+  function add(chosen: File[]) {
+    problem = lifeboard.offline ? "Sem conexão, não dá para adicionar arquivos." : files.add(chosen)
+  }
+
+  function picked() {
+    add([ ...picker.files ?? [] ])
+    // Otherwise choosing the same one again wouldn't do anything.
+    picker.value = ""
+  }
+
+  function pasted(event: ClipboardEvent) {
+    const { files, types } = event.clipboardData!
+    // A piece of a document comes as text and also as a picture of it.
+    if (!files.length || (types.includes("text/html") && types.includes("text/plain"))) return
+    event.preventDefault()
+    add([ ...files ])
+  }
+
+  // On the whole window, because a file dropped beside it would replace Lifeboard.
+  function dragged(event: DragEvent) { if (event.dataTransfer?.types.includes("Files")) event.preventDefault() }
+  function dropped(event: DragEvent) {
+    dragged(event)
+    if (event.dataTransfer?.files.length) add([ ...event.dataTransfer.files ])
   }
 
   async function stop() {
@@ -145,6 +181,8 @@
     send()
   }
 </script>
+
+<svelte:window ondragover={dragged} ondrop={dropped} />
 
 <div class="conversation" bind:this={page}>
   <header>
@@ -164,12 +202,15 @@
   </div>
   <form onsubmit={(event) => { event.preventDefault(); send() }}>
     {#if problem}<p class="problem" role="alert">{problem}</p>
-    {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois.</p>
+    {:else if lifeboard.offline}<p class="about">Sem conexão. O que você escrever fica guardado aqui para enviar depois. Fotos e arquivos só com conexão.</p>
     {:else if !online}<p class="about">O Dobby está fora do ar. Ele recebe a mensagem quando voltar.</p>{/if}
+    {#if files.list.length}<ChosenFiles {files} locked={sending} />{/if}
     <div>
-      <CommandList bind:this={commands} {field} {text} {write} />
-      <textarea bind:this={field} bind:value={text} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
-      {#if channel.working && !ready}
+      <CommandList bind:this={commands} {field} text={draft.text} {write} />
+      <input type="file" multiple hidden bind:this={picker} onchange={picked}>
+      <button type="button" class="round add" aria-label="Adicionar fotos ou arquivos" disabled={lifeboard.offline} onclick={() => picker.click()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button>
+      <textarea bind:this={field} bind:value={draft.text} onpaste={pasted} oninput={typed} onkeydown={pressed} rows="1" placeholder="Mensagem" aria-label="Mensagem para {channel.name}" maxlength="100000"></textarea>
+      {#if channel.working && !started}
         <button type="button" class="round" aria-label="Parar" disabled={stopping || lifeboard.offline} onclick={stop}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h8v8H8z" fill="currentColor" /></svg></button>
       {:else}
         <button class="round main" aria-label="Enviar" disabled={!ready || sending || lifeboard.offline}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>

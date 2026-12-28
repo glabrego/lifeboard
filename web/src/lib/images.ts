@@ -1,5 +1,6 @@
-// The images of the log, kept on the device by their content: an address
-// always has the same image. The service worker answers with them.
+// The images of the log and the small copies of the photos of the conversations,
+// kept on the device by their content: an address always has the same image. The
+// service worker answers with them.
 export const IMAGES = "lifeboard-images"
 const PARALLEL = 4
 

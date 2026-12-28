@@ -1,6 +1,6 @@
 // Keeps the application itself on the device, so it opens without waiting for
 // the network, and shows the notifications. Data is in IndexedDB, not here, and
-// the images of the log are downloaded by web/src/lib/images.ts. The build fills
+// the images are downloaded by web/src/lib/images.ts. The build fills
 // in the values.
 // See docs/decisions/0011-data-on-the-device.md
 const CACHE = `lifeboard-${__BUILD__}`

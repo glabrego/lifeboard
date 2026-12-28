@@ -40,6 +40,7 @@ class Router {
 
   #scroll = new Map<string, number>()
   #entry = ""
+  #uncovered: (() => void) | undefined
 
   // Identifies this visit to a screen, also after going back to it.
   get entry() { return this.#entry }
@@ -49,6 +50,8 @@ class Router {
     this.#entry = history.state?.entry ?? this.#newEntry("replaceState", location.pathname)
 
     window.addEventListener("popstate", (event) => {
+      // Only something over the screen was closed: see cover.
+      if (event.state?.entry === this.#entry) return this.#uncover()
       this.#scroll.set(this.#entry, scrollY)
       this.#entry = event.state?.entry ?? ""
       // Swiping back on an iPhone already animates the change.
@@ -65,6 +68,25 @@ class Router {
     // An iPhone only opens the keyboard for a field focused while it handles
     // the tap, and an animated change happens after that.
     this.#show(path, () => this.reveal(hash), path !== "/busca")
+  }
+
+  // For what takes the whole screen for a moment, such as a photo: going back
+  // closes it, and doesn't leave the screen.
+  cover(close: () => void) {
+    this.#uncovered = close
+    history.pushState({ entry: this.#entry }, "")
+  }
+
+  uncover() {
+    if (!this.#uncovered) return
+    this.#uncover()
+    history.back()
+  }
+
+  #uncover() {
+    const close = this.#uncovered
+    this.#uncovered = undefined
+    close?.()
   }
 
   // Goes to an element and marks it for a moment, or to the top without one.
