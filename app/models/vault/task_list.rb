@@ -6,7 +6,7 @@ module Vault
     # Raise it when the result for the same note changes.
     VERSION = 1
     PATTERN = "References/*.md"
-    FRONTMATTER = /\A---\n(.*?)^---$/m
+    FRONTMATTER = /\A---\r?\n(.*?)^---\r?$/m
     KIND = /^type: *["']?(#{Project::KINDS.join("|")})["']? *$/
     AREA = /^area: *["']?\[\[([^\]|]+)/
     ARCHIVED = /^archived: *true *$/
@@ -20,11 +20,13 @@ module Vault
     PRIORITY = /(#{PRIORITIES.keys.join("|")})\uFE0F?/
     RECURRENCE = /🔁\uFE0F? *(every [\w, ]*\w)/
 
-    attr_reader :tasks
+    # The lines are where each task is in the note, counting from zero.
+    attr_reader :tasks, :lines
 
     def initialize(text)
-      @frontmatter = text[FRONTMATTER, 1].to_s
+      @frontmatter = text[FRONTMATTER, 1].to_s.delete("\r")
       @tasks = []
+      @lines = []
       read(text) if found?
     end
 
@@ -40,10 +42,11 @@ module Vault
       def read(text)
         code = false
         task = nil
-        text.each_line(chomp: true) do |line|
+        text.each_line(chomp: true).with_index do |line, number|
           fence = line.match?(/\A\s*```/)
           if !code && !fence && (match = line.match(TASK))
             @tasks << (task = parse(*match.captures))
+            @lines << number
           elsif task && line.match?(/\A(\t| {2,})\S/)
             # Indented lines right below a task describe it.
             task[:description] = [ task[:description], line.sub(/\A(\t| {2})/, "") ].compact.join("\n")

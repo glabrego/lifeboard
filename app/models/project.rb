@@ -17,7 +17,13 @@ class Project < ApplicationRecord
   # Makes the tasks match the ones read from the note. A task keeps its identity
   # when it is done or postponed. Each time a routine is done is another task.
   def replace_tasks(contents)
-    matches, removed = Pairing.match(tasks, contents, %i[ text due_on done_on ], %i[ text due_on ], %i[ text ])
+    keys = [ %i[ text due_on done_on ], %i[ text due_on ], %i[ text ] ]
+    # What was done goes first: a routine done early can be due again on the same
+    # date, and the next occurrence would take its place.
+    done = contents.select { |content| content[:status] == "done" }
+    matches, left = Pairing.match(tasks, done, *keys.first(2))
+    others, removed = Pairing.match(left, contents.reject { |content| matches[content] }, *keys)
+    matches.merge!(others)
     removed.each(&:destroy!)
     contents.each.with_index(1) { |content, position| (matches[content] || tasks.new).update!(position:, **content) }
     tasks.reset

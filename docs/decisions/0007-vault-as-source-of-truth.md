@@ -1,6 +1,6 @@
 # 0007. Keep the Obsidian vault as the source of truth
 
-- Status: Accepted
+- Status: Accepted, amended by [0019](0019-complete-tasks-in-the-vault.md)
 - Date: 2026-12-27
 
 ## Context

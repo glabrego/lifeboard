@@ -1,6 +1,7 @@
 module Vault
-  # Copies what Lifeboard needs from the notes to the database. Data only flows
-  # this way. See docs/decisions/0007-vault-as-source-of-truth.md
+  # Copies what Lifeboard needs from the notes to the database. Only completing
+  # tasks goes the other way: see Completion.
+  # See docs/decisions/0007-vault-as-source-of-truth.md
   class Reader
     class Unavailable < StandardError; end
 
@@ -19,15 +20,22 @@ module Vault
       # vault without notes, so the last data is kept.
       raise Unavailable, "no brew diaries found in the vault" if diaries.empty?
       raise Unavailable, "no daily notes found in the vault" if logs.empty?
-      lists = task_lists
-      raise Unavailable, "no areas or projects found in the vault" if lists.empty?
 
-      changed = diaries.filter_map { |file| read_diary(file) } + lists.filter_map { |file, list| read_tasks(file, list) } +
-        logs.filter_map { |file| read_log(file) }
+      lists, changed = Lock.hold(@vault) { read_task_lists }
+      changed += diaries.filter_map { |file| read_diary(file) } + logs.filter_map { |file| read_log(file) }
       paths = (diaries + lists.keys + logs).to_set { |file| relative(file) }
       removed = Note.pluck(:path).reject { |path| paths.include?(path) }
       Note.where(path: removed).destroy_all
       (changed + removed).tap { |all| Image.delete_unused if all.any? }
+    end
+
+    # Reads one note right after changing it. Whoever calls holds the lock.
+    def read_task_list(path)
+      file = @vault.join(path)
+      return unless file.file?
+
+      list = TaskList.new(file.read(encoding: "UTF-8"))
+      read_tasks(file, list) if list.found?
     end
 
     private
@@ -38,6 +46,14 @@ module Vault
           note.update!(problems: diary.problems)
           replace(note, diary) if diary.readable?
         end
+      end
+
+      # Nothing can change a note between reading it and saving its tasks.
+      def read_task_lists
+        lists = task_lists
+        raise Unavailable, "no areas or projects found in the vault" if lists.empty?
+
+        [ lists, lists.filter_map { |file, list| read_tasks(file, list) } ]
       end
 
       # Areas come first, because projects refer to them. Other notes in the same

@@ -188,6 +188,23 @@ main { display: flow-root; }
 @keyframes revealed { from, 40% { background: color-mix(in srgb, var(--signal) 14%, transparent); box-shadow: 0 0 0 .4rem color-mix(in srgb, var(--signal) 14%, transparent); } }
 @media (prefers-reduced-motion: reduce) { .revealed > div { animation-timing-function: step-end; } }
 
+.changeable li { position: relative; padding-left: 2.25rem; }
+.changeable li:first-child { padding-top: .7rem; }
+.changeable.done > li > p::before { content: none; }
+.check { position: absolute; top: 0; left: -.6875rem; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; }
+.check::before, .check::after { content: ""; grid-area: 1 / 1; }
+.check::before { width: 1.375rem; height: 1.375rem; border: 1.5px solid var(--graphite); border-radius: 50%; }
+.check::after { width: .35rem; height: .65rem; margin-top: -.15rem; border: solid var(--paper); border-width: 0 2px 2px 0; rotate: 45deg; opacity: 0; }
+.done .check::before { background: var(--graphite); }
+.done .check::after { opacity: 1; }
+.check[aria-busy="true"] { cursor: progress; }
+.check[aria-busy="true"]::before { background: none; border-top-color: transparent; animation: turn .8s linear infinite; }
+.check[aria-busy="true"]::after { opacity: 0; }
+.check:disabled { opacity: .4; cursor: default; }
+.problem { margin-top: .4rem; color: var(--signal); font-size: .9375rem; }
+@keyframes turn { to { rotate: 1turn; } }
+@media (prefers-reduced-motion: reduce) { .check[aria-busy="true"]::before { animation: none; border-style: dashed; } }
+
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .12s; }
