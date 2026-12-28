@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_140000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -71,6 +71,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
     t.datetime "stop_requested_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "notifies", default: true, null: false
+    t.integer "settled_message_id", default: 0, null: false
     t.index ["key"], name: "index_channels_on_key", unique: true
   end
 
@@ -246,6 +248,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_100000) do
     t.datetime "updated_at", null: false
     t.index ["area_id"], name: "index_projects_on_area_id"
     t.index ["note_id"], name: "index_projects_on_note_id", unique: true
+  end
+
+  create_table "push_keys", force: :cascade do |t|
+    t.text "pem", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  create_table "push_subscriptions", force: :cascade do |t|
+    t.string "endpoint_digest", null: false
+    t.text "endpoint", null: false
+    t.text "p256dh", null: false
+    t.text "auth", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["endpoint_digest"], name: "index_push_subscriptions_on_endpoint_digest", unique: true
   end
 
   create_table "question_options", force: :cascade do |t|

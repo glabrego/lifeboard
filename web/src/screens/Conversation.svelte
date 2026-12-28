@@ -66,9 +66,19 @@
     if (untrack(() => atEnd) && !target) tick().then(toEnd)
   })
 
-  // What is on the screen was seen.
+  // What is on the screen was seen. An answer is read from its first words, so
+  // the server is told again when it ends, or it would send a notification.
+  let told: number | undefined
   $effect(() => {
-    if (unread(channel, all) && !document.hidden && !lifeboard.offline) lifeboard.change("PUT", `/api/v1/channels/${id}/reading`).catch(() => {})
+    const tell = () => {
+      const ended = all.findLast(({ author, state }) => author === "assistant" && state === "done")?.id
+      if (!unread(channel, all) && ended === told || lifeboard.offline || document.hidden) return
+      told = ended
+      lifeboard.change("PUT", `/api/v1/channels/${id}/reading`, { message_id: ended }).catch(() => { told = undefined })
+    }
+    tell()
+    document.addEventListener("visibilitychange", tell)
+    return () => document.removeEventListener("visibilitychange", tell)
   })
 
   function scrolled() { atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < NEAR }

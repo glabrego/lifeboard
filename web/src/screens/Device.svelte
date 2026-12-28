@@ -3,6 +3,7 @@
   import { dateTime } from "../lib/dates"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import GoogleAgenda from "../parts/GoogleAgenda.svelte"
+  import Notifications from "../parts/Notifications.svelte"
 
   const status = $derived.by(() => {
     if (lifeboard.left) return lifeboard.copy ? "Apagando…" : "Nenhum dado guardado, porque você apagou."
@@ -48,6 +49,8 @@
     {/if}
   </p>
 </section>
+
+{#if !lifeboard.left}<Notifications />{/if}
 
 <GoogleAgenda />
 

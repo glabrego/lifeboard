@@ -6,5 +6,7 @@
 Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # Signing in to Google, and what is written about events.
-  :client_id, :verifier, /\Acode\z/, /\Astate\z/, :title, :location, :note, :starts_at, :ends_at
+  :client_id, :verifier, /\Acode\z/, /\Astate\z/, :title, :location, :note, :starts_at, :ends_at,
+  # Conversations, and the devices that get notifications.
+  /\Atext\z/, /\Alabel\z/, :endpoint, :p256dh, /\Aauth\z/
 ]

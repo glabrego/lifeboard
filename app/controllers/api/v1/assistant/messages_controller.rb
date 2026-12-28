@@ -5,11 +5,13 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
         created.ask(**question) if params[:question]
       end
     end
+    message.question ? NotifyJob.soon(message.channel, message.question) : news(message.channel)
     render json: { id: message.id }, status: :created
   end
 
   def update
     written.update!(text: params[:text].to_s, state:)
+    news(written.channel)
     head :no_content
   end
 
@@ -20,7 +22,7 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
 
   private
     def channel = Channel.find_by!(key: params.expect(:channel))
-    def written = Message.where(author: "assistant").find(params[:id])
+    def written = @written ||= Message.where(author: "assistant").find(params[:id])
     def state = ActiveModel::Type::Boolean.new.cast(params[:writing]) ? "writing" : "done"
 
     def question
