@@ -1,6 +1,6 @@
 # 0034. Give the calendar its own tab, with how busy each day is
 
-- Status: Accepted
+- Status: Accepted, amended by [0035](0035-calendar-that-follows-the-list.md)
 - Date: 2026-12-29
 
 ## Context

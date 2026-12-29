@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "vitest"
-import { calendar as view } from "../src/lib/calendar.svelte"
-import { dayOf, hours, known, level, short, weeksOf } from "../src/lib/calendar"
+import { calendar as view } from "../src/lib/calendar-view"
+import { dayOf, daysOf, hours, known, level, short, weeksOf } from "../src/lib/calendar"
 import { monthsAfter } from "../src/lib/dates"
 import type { Calendar, CalendarEvent } from "../src/lib/db"
 import { withEdits } from "../src/lib/events"
@@ -20,13 +20,28 @@ const event = (starts_at: string, ends_at: string, calendar_id = 1): CalendarEve
 const at = (from: string, to: string, calendar?: number) => event(`${TODAY}T${from}:00-03:00`, `${TODAY}T${to}:00-03:00`, calendar)
 const day = (events: CalendarEvent[], date = TODAY) => dayOf(withEdits(events, calendars, []), date)
 
-test("the weeks go from Sunday to Saturday and complete the month", () => {
-  const january = weeksOf("2030-01")
-  expect([ january[0], january.at(-1), january.length ]).toEqual([ "2029-12-30", "2030-02-02", 35 ])
-  // It starts on a Sunday and has exactly four weeks.
-  expect(weeksOf("2026-02")).toHaveLength(28)
-  expect(weeksOf("2030-06")).toHaveLength(42)
-  expect(new Set(weeksOf("2030-06")).size).toBe(42)
+test("the days go from the first known to the last one, each with its events", () => {
+  const events = withEdits([ event("2029-12-31", "2030-01-02"), at("09:00", "10:00"), event("2030-01-10T22:00:00-03:00", "2030-01-11T01:30:00-03:00") ], calendars, [])
+  const days = daysOf(events, TODAY)
+  expect([ days[0]!.date, days.at(-1)!.date, days.length ]).toEqual([ "2029-12-31", "2030-07-09", 191 ])
+  expect(days.filter(({ events }) => events.length).map(({ date, events, minutes }) => [ date, events.length, minutes ]))
+    .toEqual([ [ "2029-12-31", 1, 0 ], [ "2030-01-01", 1, 0 ], [ TODAY, 2, 180 ], [ "2030-01-11", 1, 90 ] ])
+  // The same as looking for them day by day.
+  expect(days).toEqual(days.map(({ date }) => dayOf(events, date)))
+})
+
+test("what began long before is in the days that are known", () => {
+  const days = daysOf(withEdits([ event("2020-01-01", "2031-01-01") ], calendars, []), TODAY)
+  expect([ days[0]!.date, days.length, days.every(({ whole }) => whole) ]).toEqual([ "2029-01-10", 546, true ])
+})
+
+test("the weeks go from Sunday to Saturday, with room for the days that aren't known", () => {
+  const days = daysOf([], TODAY) // A Thursday.
+  const weeks = weeksOf(days)
+  expect(weeks[0]!.map((day) => day?.date.slice(8))).toEqual([ undefined, undefined, undefined, undefined, "10", "11", "12" ])
+  expect(weeks[1]!.map((day) => day?.date.slice(8))).toEqual([ "13", "14", "15", "16", "17", "18", "19" ])
+  expect(weeks.flat().filter(Boolean)).toEqual(days)
+  expect(weeks.slice(0, -1).every((week) => week.length === 7)).toBe(true)
 })
 
 test("months go through the year", () => {
@@ -78,19 +93,12 @@ test("knows from the first event to where Google is read", () => {
   expect(known(withEdits([ event("2030-02-02", "2030-02-03") ], calendars, []), TODAY).first).toBe(TODAY)
 })
 
-test("the chosen day stays while the month turns, and today follows the clock", () => {
-  expect([ view.day(TODAY), view.month(TODAY), view.day("2030-02-01"), view.month("2030-02-01") ]).toEqual([ TODAY, "2030-01", "2030-02-01", "2030-02" ])
-  view.turn(-1, TODAY)
-  expect([ view.day(TODAY), view.month(TODAY) ]).toEqual([ TODAY, "2029-12" ])
-  view.choose("2030-02-02")
-  expect(view.month(TODAY)).toBe("2030-02")
-})
-
-test("the way back from an event shows its day, unless it is already there", () => {
-  const [ trip ] = withEdits([ event("2030-01-09", "2030-01-12") ], calendars, [])
+test("the way back from an event is to where he was, or to its day when he came from another screen", () => {
   const [ later ] = withEdits([ event("2030-03-05", "2030-03-06") ], calendars, [])
-  view.showDayOf(trip!, TODAY)
-  expect(view.day(TODAY)).toBe(TODAY)
-  view.showDayOf(later!, TODAY)
-  expect([ view.day(TODAY), view.month(TODAY) ]).toEqual([ "2030-03-05", "2030-03" ])
+  view.place = { day: TODAY, offset: 40, folded: true }
+  view.showDayOf(later!)
+  expect(view.place).toEqual({ day: TODAY, offset: 40, folded: true })
+  view.reset()
+  view.showDayOf(later!)
+  expect(view.place).toMatchObject({ day: "2030-03-05", offset: 0 })
 })

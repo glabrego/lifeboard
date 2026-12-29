@@ -340,7 +340,8 @@ for (const type of [ chromium, webkit ]) {
       const whole = async () => {
         assert.equal(await field.inputValue(), words)
         assert.ok(await field.evaluate((element) => element === window.field && element === document.activeElement), "The same field, with the focus")
-        assert.ok(await field.evaluate((element) => element.scrollHeight <= element.clientHeight + 2), "All the lines are in sight")
+        // All the lines are in sight, once the field has grown.
+        await eventually(() => field.evaluate((element) => element.scrollHeight <= element.clientHeight + 2), 2000)
         await eventually(() => talk.evaluate((part) => part.scrollHeight - part.scrollTop - part.clientHeight < 2), 2000)
         assert.deepEqual(await page.evaluate(outside), [])
       }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { calendar } from "../lib/calendar.svelte"
+  import { calendar } from "../lib/calendar-view"
   import { period, type Appointment } from "../lib/events"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import EntryText from "../parts/EntryText.svelte"
@@ -11,7 +11,7 @@
 </script>
 
 <!-- An event can also be opened from the search. -->
-<a class="back" href="/calendario" onclick={() => calendar.showDayOf(event, lifeboard.today)}>Calendário</a>
+<a class="back" href="/calendario" onclick={() => calendar.showDayOf(event)}>Calendário</a>
 <h1>{event.title}</h1>
 <p class="lead">{period(event, lifeboard.today)}</p>
 

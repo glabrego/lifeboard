@@ -1,22 +1,20 @@
 import { daysBefore, weekday } from "./dates"
 import { eventsOn, wholeDay, type Appointment } from "./events"
 
-// As far ahead as the server reads from Google: see Google::Reader.
+// As far as the server reads from Google: see Google::Reader.
+const BEHIND = 365
 const AHEAD = 180
 
-// The weeks of a month, from Sunday, with the days of other months that complete them.
-export function weeksOf(month: string): string[] {
-  const [ year, number ] = month.split("-").map(Number) as [ number, number ]
-  const first = `${month}-01`
-  const before = weekday(first)
-  const days = new Date(year, number, 0).getDate()
-  return Array.from({ length: Math.ceil((before + days) / 7) * 7 }, (_, i) => daysBefore(first, before - i))
+// From Sunday, with nothing in the place of the days before the first one.
+export function weeksOf(days: Day[]): (Day | undefined)[][] {
+  const all = [ ...Array<undefined>(days[0] ? weekday(days[0].date) : 0), ...days ]
+  return Array.from({ length: Math.ceil(all.length / 7) }, (_, week) => all.slice(week * 7, week * 7 + 7))
 }
 
 // The days that Lifeboard knows about. Outside them, a day without events isn't a free day.
 export function known(events: Appointment[], today: string): { first: string, last: string } {
-  const first = events[0]?.date ?? today
-  return { first: first < today ? first : today, last: daysBefore(today, -AHEAD) }
+  const [ first, limit ] = [ events[0]?.date ?? today, daysBefore(today, BEHIND) ]
+  return { first: first > today ? today : first < limit ? limit : first, last: daysBefore(today, -AHEAD) }
 }
 
 export interface Day { date: string, events: Appointment[], minutes: number, whole: boolean }
@@ -24,6 +22,17 @@ export interface Day { date: string, events: Appointment[], minutes: number, who
 export function dayOf(events: Appointment[], date: string): Day {
   const on = eventsOn(events, date)
   return { date, events: on, minutes: minutesTaken(on, date), whole: on.some((event) => wholeDay(event, date)) }
+}
+
+// Every day that is known, also the ones without events.
+export function daysOf(events: Appointment[], today: string): Day[] {
+  const { first, last } = known(events, today)
+  const on = new Map<string, Appointment[]>()
+  for (let date = first; date <= last; date = daysBefore(date, -1)) on.set(date, [])
+  for (const event of events) {
+    for (let date = event.date < first ? first : event.date; date <= event.lastDate && date <= last; date = daysBefore(date, -1)) on.get(date)!.push(event)
+  }
+  return Array.from(on, ([ date, events ]) => dayOf(events, date))
 }
 
 // Events at the same time count once. What takes the whole day doesn't count: it is
@@ -57,4 +66,3 @@ export function hours(minutes: number): string {
 }
 
 export const monthOf = (date: string) => date.slice(0, 7)
-export const covers = ({ date, lastDate }: Appointment, day: string) => date <= day && lastDate >= day
