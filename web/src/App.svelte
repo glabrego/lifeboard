@@ -1,11 +1,15 @@
 <script lang="ts">
   import { fullName } from "./lib/coffee"
   import { backupIsLate } from "./lib/backup"
+  import { capture } from "./lib/capture.svelte"
   import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
   import { pauseOthers } from "./lib/playing"
   import { router } from "./lib/router.svelte"
+  import { wide } from "./lib/wide"
+  import Capture from "./parts/Capture.svelte"
   import DayLog from "./parts/DayLog.svelte"
+  import Gone from "./parts/Gone.svelte"
   import Coffee from "./screens/Coffee.svelte"
   import Coffees from "./screens/Coffees.svelte"
   import Conversation from "./screens/Conversation.svelte"
@@ -13,6 +17,7 @@
   import Device from "./screens/Device.svelte"
   import Event from "./screens/Event.svelte"
   import Home from "./screens/Home.svelte"
+  import NewConversation from "./screens/NewConversation.svelte"
   import Search from "./screens/Search.svelte"
   import Tasks from "./screens/Tasks.svelte"
   import Workout from "./screens/Workout.svelte"
@@ -21,8 +26,6 @@
   const tabs = [
     { path: "/", name: "Início", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4z" },
     { path: "/tarefas", name: "Tarefas", icon: "M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M11.5 6.5H20M11.5 13H20M11.5 19.5H20" },
-    { path: "/cafes", name: "Cafés", icon: "M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 5h-2M8 3v3M12 3v3" },
-    { path: "/treinos", name: "Treinos", icon: "M7 6v12M17 6v12M4 9v6M20 9v6M7 12h10" },
     { path: "/conversas", name: "Conversas", icon: "M4 5h16v11H10l-4 4v-4H4z" }
   ]
 
@@ -31,7 +34,7 @@
   // The tab stays marked on the screens inside it.
   function current(path: string) {
     if (router.path === path) return "page"
-    if (path === "/" && route.screen === "day") return "true"
+    if (path === "/" && [ "day", "coffees", "coffee", "workouts", "workout" ].includes(route.screen)) return "true"
     if (path === "/tarefas" && route.screen === "event") return "true"
     return path !== "/" && router.path.startsWith(`${path}/`) ? "true" : undefined
   }
@@ -46,8 +49,13 @@
     if (event) return event.title
     if (channel) return channel.name
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", conversations: "Conversas", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", conversations: "Conversas", "new-conversation": "Nova conversa", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
   })
+  const talking = $derived(lifeboard.copy && !lifeboard.left && [ "conversations", "conversation", "new-conversation" ].includes(route.screen))
+  // The list on the left, and the open conversation on the right.
+  const beside = $derived(wide.current && talking)
+  // A conversation takes the whole phone, and what is behind it can't be reached.
+  const alone = $derived(beside || channel || route.screen === "new-conversation")
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
 
@@ -55,8 +63,8 @@
 
 <svelte:document onplaycapture={({ target }) => pauseOthers(target)} />
 
-<main>
-  {#if lifeboard.copy && !lifeboard.left && route.screen !== "search" && !channel}
+{#snippet top()}
+  {#if lifeboard.copy && !lifeboard.left && route.screen !== "search"}
     <a class="to-search" href="/aparelho" aria-label="Aparelho" aria-current={route.screen === "device" ? "page" : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg></a>
     <a class="to-search" href="/busca" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg></a>
   {/if}
@@ -67,6 +75,14 @@
   {:else if lifeboard.copy && backupIsLate(lifeboard.copy)}
     <p class="notice" role="status">O backup do Lifeboard não está funcionando. Veja em <a href="/aparelho">Aparelho</a>.</p>
   {/if}
+{/snippet}
+
+{#snippet bottom()}
+  {#if age}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
+{/snippet}
+
+<main class={{ beside }}>
+  {#if !alone}{@render top()}{/if}
 
   {#if route.screen === "device"}
     <Device />
@@ -81,6 +97,24 @@
       <p class="actions"><button onclick={() => lifeboard.refresh()}>Tentar de novo</button></p>
     {:else}
       <p role="status">Baixando seus dados…</p>
+    {/if}
+  {:else if talking}
+    <!-- Two blocks, so that turning a tablet never makes again what stays on the screen. -->
+    {#if beside || route.screen === "conversations"}
+      <div class={{ side: beside }}>
+        {#if beside}{@render top()}{/if}
+        <Conversations />
+        {#if beside}{@render bottom()}{/if}
+      </div>
+    {/if}
+    {#if channel}
+      {#key channel.id}<Conversation {channel} />{/key}
+    {:else if route.screen === "new-conversation"}
+      <NewConversation />
+    {:else if route.screen === "conversation"}
+      {#key route.id}<Gone />{/key}
+    {:else if beside}
+      <p class="empty">Escolha um canal ou uma conversa</p>
     {/if}
   {:else if route.screen === "home"}
     <Home />
@@ -98,10 +132,6 @@
     <Workouts />
   {:else if workout}
     {#key workout.id}<Workout logged={workout} />{/key}
-  {:else if route.screen === "conversations"}
-    <Conversations />
-  {:else if channel}
-    {#key channel.id}<Conversation {channel} />{/key}
   {:else if event}
     {#key event.id}<Event {event} />{/key}
   {:else}
@@ -109,7 +139,7 @@
     <p><a href="/">Ir para o início</a></p>
   {/if}
 
-  {#if age && !channel}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
+  {#if !alone}{@render bottom()}{/if}
 </main>
 
 <nav aria-label="Principal">
@@ -118,4 +148,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
     </a>
   {/each}
+  <button aria-haspopup="dialog" onclick={() => capture.open()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Capturar</button>
 </nav>
+
+<Capture />

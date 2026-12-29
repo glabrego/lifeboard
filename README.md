@@ -129,11 +129,11 @@ It needs `LIFEBOARD_OWNER`, and Hermes on the same machine. Whoever writes there
 make the assistant run commands, so read [0023](docs/decisions/0023-conversations-in-lifeboard.md)
 first.
 
-1. Load the settings, create the channels and save a key for the assistant:
+1. Load the settings, create the first channel and save a key for the assistant:
 
    ```sh
    set -a; . ~/.config/lifeboard/lifeboard.env; set +a; export RAILS_ENV=production
-   bin/rails "chat:channel[general,General]"
+   bin/rails "chat:channel[general,General]"   # the main one
    bin/rails "chat:access[$HOME/lifeboard-key]"
    ```
 
@@ -158,6 +158,48 @@ first.
 
 Typing `/` in a conversation lists the commands and skills of Hermes. The plugin sends
 the list when it connects, and again when it changes.
+
+### Channels and temporary conversations
+
+He creates, renames and deletes channels in Lifeboard. Each one can have instructions for the
+assistant, which are added to its `channel_prompts`. The key of a channel comes from its
+name and never changes, so scripts and scheduled messages can use it. The first channel is the
+main one and can't be deleted. What is still sent to a deleted channel arrives there.
+The reasons are in [0030](docs/decisions/0030-channels-from-the-screen.md).
+
+A temporary conversation is for a few questions. It is deleted 7 days after its last message,
+also from the history of Hermes. A separate profile of Hermes, called `temporary`, answers it,
+without access to notes, files or commands. The reasons, and what still remains after deleting,
+are in [0029](docs/decisions/0029-temporary-conversations.md).
+
+What he captures as a task or an event goes to the channel with the key `notas`, or to the main one,
+and the assistant creates it with the skills that it already has for that, one at a time.
+
+Until all of this is set in Hermes, nobody answers the temporary conversations, and he is told so there:
+
+1. Create the profile, with the name `temporary`: `hermes profile create temporary`. In its
+   `config.yaml`, list what these conversations may do, such as searching the web, in
+   `platform_toolsets.lifeboard`. Without that list they have the default tools. **What they can do is
+   decided there, and not by the plugin.** Turn on `streaming` there too, but not the platform `lifeboard`.
+2. In `~/.hermes/.env`, let the user that these messages come from in, with
+   `LIFEBOARD_CHAT_ALLOWED_USERS=owner,temporary`.
+3. In `~/.hermes/config.yaml`, send that user to the profile:
+
+   ```yaml
+   gateway:
+     multiplex_profiles: true
+     profile_routes:
+       - name: lifeboard-temporary
+         platform: lifeboard
+         user_id: temporary
+         profile: temporary
+   ```
+
+4. Restart the gateway.
+
+The plugin asks the gateway who would answer before each message. What starts with `/` there is text.
+
+### Files
 
 Each photo or file can have up to 100 MB. The originals are deleted 30 days after they
 were sent, and a small copy of each photo stays. The reasons are in

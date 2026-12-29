@@ -85,7 +85,10 @@ class Attachment < ApplicationRecord
   def transcribe(text)
     transaction do
       update!(transcript: text.to_s.strip.first(Message::LONGEST))
-      Change.record(message) if saved_changes?
+      next unless saved_changes?
+
+      Change.record(message)
+      message.channel.rename_after(self)
     end
   end
 

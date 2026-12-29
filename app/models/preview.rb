@@ -26,7 +26,7 @@ module Preview
   ].freeze
 
   # It is covered before the text is cut, or the end of a covered part could be left out.
-  def self.of(text) = words(cover(text, COVER).first(START)).truncate(LONGEST, separator: " ", omission: "…")
+  def self.of(text, cover: COVER, longest: LONGEST) = words(cover(text, cover).first(START)).truncate(longest, separator: " ", omission: "…")
 
   def self.words(text) = SIGNS.reduce(text) { |left, (sign, words)| left.gsub(sign, words) }.squish
 

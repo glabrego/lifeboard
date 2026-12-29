@@ -3,6 +3,8 @@ namespace :chat do
   task :channel, %i[ key name ] => :environment do |_, arguments|
     channel = Channel.add(arguments.key, arguments.name)
     puts "#{channel.position}. #{channel.name} (#{channel.key})"
+  rescue ActiveRecord::RecordInvalid => error
+    abort error.message
   end
 
   desc "Write a new key for the assistant to a file, which replaces the current one"

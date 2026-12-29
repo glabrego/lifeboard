@@ -34,12 +34,14 @@ nav {
   padding: 0 1rem env(safe-area-inset-bottom); background: var(--paper); border-top: 1px solid var(--hair);
   view-transition-name: tabs;
 }
-nav a {
+nav a, nav button {
   flex: 1; max-width: 9rem; display: grid; justify-items: center; gap: .15rem; padding: .5rem 0 .45rem;
   font: .6875rem var(--mono); color: var(--graphite); text-decoration: none; -webkit-touch-callout: none;
 }
 nav a[aria-current] { color: var(--signal); }
+nav button { min-height: 0; border: 0; border-radius: 0; color: var(--ink); }
 nav svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+nav button svg { width: 2.6rem; height: 1.7rem; margin: -.1rem 0; padding: .2rem; border-radius: 99px; background: var(--ink); stroke: var(--paper); stroke-width: 2; }
 
 .back { display: inline-block; margin: .75rem 0 -.75rem; padding: .4rem 0; font: .8125rem var(--mono); color: var(--graphite); text-decoration: none; }
 .back::before { content: "‹ "; }
@@ -420,6 +422,188 @@ a.file:active { opacity: .55; }
 .covered:active { opacity: .55; }
 /* Out of the sight of screen readers, of copying and of the taps too. */
 .covered > span { visibility: hidden; }
+
+/* The list in two groups, with the menu and the dialogs of a conversation. */
+.group { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; }
+.group h2 { margin: 0; }
+.group button { position: relative; min-height: 2.1rem; padding: .2rem .8rem; font: .8125rem var(--mono); }
+/* As high as a finger needs. */
+.group button::after { content: ""; position: absolute; inset: -.4rem 0; }
+.channels + .group, p + .group { margin-top: 1.6rem; }
+.group + .about { margin: 0 0 .6rem; font-size: .875rem; }
+.channels { margin-bottom: 1rem; }
+/* Also without the time beside the name. */
+.channels p { grid-column: 1; }
+.temporary strong { font-weight: 400; }
+.temporary p { font: .8125rem/1.5 var(--mono); }
+.conversation header { display: flex; align-items: end; justify-content: space-between; gap: .5rem; }
+.conversation header > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.talk > .about:first-child { margin-top: .4rem; }
+.options { position: relative; flex: none; }
+.options > button { margin-bottom: -.2rem; border: 0; }
+.options > button path { stroke-width: 2.25; }
+.menu { position: absolute; z-index: 2; top: calc(100% + .4rem); right: 0; width: 15rem; border: 1px solid var(--soft); border-radius: 12px; background: var(--paper); box-shadow: 0 8px 28px rgb(0 0 0 / .16); }
+.menu:focus { outline: none; }
+.menu button { display: block; width: 100%; min-height: 3.1rem; padding: .5rem 1rem; border: 0; border-radius: 11px; font-size: 1rem; text-align: left; }
+.menu button:focus-visible { outline-offset: -3px; }
+.menu button + button { border-top: 1px solid var(--hair); border-radius: 0; }
+.menu [aria-disabled="true"] { color: var(--graphite); cursor: default; }
+.menu .danger { color: var(--signal); }
+.menu .problem { margin: 0; padding: .5rem 1rem .75rem; }
+/* In the middle of what the keyboard leaves. */
+.ask { top: calc(var(--top) + var(--height) / 2); translate: 0 -50%; width: calc(100% - 2rem); max-width: 25rem; max-height: calc(var(--height) - 1.5rem); margin: 0 auto; padding: 1.2rem; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--hair); border-radius: 18px; background: var(--paper); color: var(--ink); }
+.ask:focus { outline: none; }
+.ask::backdrop { background: rgb(0 0 0 / .38); }
+.ask h2 { display: block; font: 500 1.125rem/1.35 var(--sans); overflow-wrap: anywhere; }
+.ask p { margin-bottom: .7rem; color: var(--graphite); }
+.ask .fields { margin: 0 0 1rem; }
+.ask input:focus, .ask textarea:focus { outline: 1px solid var(--ink); outline-offset: -1px; border-color: var(--ink); }
+.ask .problem { color: var(--signal); }
+.ask .actions { justify-content: flex-end; margin: 1rem 0 0; }
+.ask .danger { background: var(--signal); border-color: var(--signal); color: var(--paper); }
+
+/* Capturing: a sheet over any screen, and what came of it. The dialog has the size that the keyboard leaves. */
+html:has(.capturing[open]) { overflow: hidden; }
+.capturing { position: fixed; inset: 0 0 auto; width: 100%; max-width: none; max-height: none; margin: 0; border: 0; background: none; color: inherit; }
+.capturing[open] { container: capturing / size; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); align-items: end; justify-items: center; }
+.capturing:focus-visible { outline: none; }
+.capturing::backdrop { background: rgb(0 0 0 / .38); animation: .2s fade-in; }
+.capturing form { display: flex; flex-direction: column; width: 100%; max-height: calc(100% - env(safe-area-inset-top)); padding: .75rem 1rem max(1.25rem, env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; background: var(--paper); animation: .24s cubic-bezier(.3, .8, .3, 1) rise; }
+.capturing header { display: flex; align-items: center; justify-content: space-between; }
+.capturing h2 { margin: 0; font: 500 1.0625rem var(--sans); }
+.capturing header .round, .capture-tools .round { border-color: transparent; }
+.capturing header .round { margin-right: -.6rem; }
+.capture-body { flex: 0 1 auto; min-height: 0; margin: 0 -1rem; padding: 1px 1rem 0; overflow-y: auto; overscroll-behavior: contain; }
+.capture-box { padding: .8rem .9rem .35rem; border: 1px solid var(--soft); border-radius: 14px; }
+.capture-box:focus-within:has(textarea:focus) { border-color: var(--ink); }
+.capture-box textarea { display: block; width: 100%; min-height: 4.2rem; max-height: 10rem; border: 0; background: none; color: inherit; font: 1.0625rem/1.45 var(--sans); resize: none; }
+.capture-box textarea:focus { outline: none; }
+.capture-box textarea::placeholder { color: var(--graphite); opacity: 1; }
+.capture-box .chosen-files { margin: 0 -.9rem; padding: .25rem .9rem .5rem; }
+.capture-box > .about { margin: 0 0 .25rem; font-size: .875rem; }
+.capture-box .voice, .capture-voice { display: flex; align-items: center; gap: .7rem; min-height: 4.2rem; }
+/* As wide as the wave gets, so that a tap on it is where it looks. */
+.capture-box .position { max-width: 24rem; }
+.capture-box .voice time { margin-left: auto; }
+.capture-box .recording { height: auto; padding: 0; border: 0; }
+.capture-box .wave { height: 1.75rem; }
+.capture-tools { display: flex; gap: .1rem; margin: 0 -.6rem; }
+.capture-tools .round:last-child { margin-left: auto; }
+.places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin-top: .9rem; }
+.places legend { margin-bottom: .5rem; font: .8125rem var(--mono); color: var(--graphite); }
+.places label { position: relative; display: flex; align-items: center; gap: .6rem; min-height: 3.1rem; padding: .4rem .8rem; border: 1px solid var(--soft); border-radius: 12px; line-height: 1.2; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.places label:active { opacity: .55; }
+.places label:has(:checked) { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.places label:has(:focus-visible) { outline: 2px solid var(--signal); outline-offset: 2px; }
+.places input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.places svg { flex: none; width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.places span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.places small { display: block; font-size: .75rem; line-height: 1.3; color: inherit; opacity: .75; }
+.capture-body .filter { margin: .6rem 0 .1rem; }
+.capturing form > .about, .capturing form > .problem { margin: .75rem 0 0; font-size: .875rem; }
+.capturing form > .main { flex: none; width: 100%; min-height: 3rem; margin-top: 1rem; font-weight: 500; }
+@media (min-width: 744px) {
+  .capturing[open] { align-items: center; }
+  .capturing form { max-width: 34rem; max-height: calc(100% - 1.5rem); padding-inline: 1.25rem; padding-bottom: 1.25rem; border-radius: 18px; }
+}
+/* A phone on its side. */
+@container capturing (max-height: 450px) and (min-width: 744px) {
+  .capturing form { max-width: 46rem; }
+  .places { grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr)); }
+}
+/* What the keyboard leaves there: the button goes beside the field. */
+@container capturing (max-height: 300px) {
+  .capturing form { display: grid; grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr) auto; gap: 0 1rem; max-height: calc(100% - .5rem); padding-block: .5rem; }
+  .capturing header { grid-area: 1 / 2; justify-self: end; }
+  .capturing h2 { position: absolute; clip-path: inset(50%); }
+  .capture-body { grid-area: 1 / 1 / 4 / 2; margin: 0; padding: 1px; }
+  .capture-box { padding-top: .4rem; }
+  .capture-box textarea { min-height: 3.2rem; }
+  .capturing form > .main { grid-area: 3 / 2; margin: 0; }
+  .capturing form > .about, .capturing form > .problem { grid-area: 4 / 1 / 5 / 3; margin-top: .4rem; }
+}
+@keyframes rise { from { translate: 0 2rem; opacity: 0; } }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .capturing form, .capturing::backdrop { animation: none; } }
+
+/* Above the tabs, or above the field of an open conversation, wherever they are. */
+nav { anchor-name: --tabs; }
+.conversation form { anchor-name: --writing; }
+.toasts { position: fixed; z-index: 2; inset: auto 1rem 5.75rem; bottom: calc(anchor(--writing top, anchor(--tabs top)) + .75rem); display: grid; gap: .5rem; max-width: 30rem; margin: 0 auto; pointer-events: none; view-transition-name: toasts; }
+.toast { display: flex; align-items: center; gap: .75rem; padding: .3rem .25rem .3rem .9rem; border-radius: 14px; background: var(--ink); color: var(--paper); pointer-events: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: translate .2s, opacity .2s; animation: .24s cubic-bezier(.3, .8, .3, 1) rise; }
+.toast.moving { transition: none; }
+.toast svg { flex: none; width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.toast i { flex: none; width: .5rem; height: .5rem; margin: 0 .45rem; border-radius: 50%; background: var(--signal); animation: 1.2s ease-in-out infinite alternate working; }
+.toast p { flex: 1; min-width: 0; padding: .45rem 0; line-height: 1.35; overflow-wrap: anywhere; }
+.toast strong { font-weight: 500; }
+.toast strong, .toast small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.toast small { color: inherit; opacity: .75; }
+.toast a, .toast .again { display: grid; place-items: center; min-height: 2.75rem; padding: 0 .25rem; border: 0; font: 500 1rem var(--sans); text-decoration: none; }
+.toast .round { border: 0; margin-left: -.5rem; opacity: .75; }
+.toast .round svg { width: 1.2rem; height: 1.2rem; }
+@media (min-width: 744px) {
+  .toasts { left: anchor(--writing left, calc(var(--bar, 5.25rem) + 2rem)); right: anchor(--writing right, 1rem); bottom: calc(anchor(--writing top, env(safe-area-inset-bottom)) + .75rem); }
+}
+@media (prefers-reduced-motion: reduce) { .toast, .toast i { animation: none; transition: none; } }
+
+/* The way from a chart to everything behind it. */
+.more { margin-top: .4rem; font: .8125rem var(--mono); }
+.more a { display: inline-block; padding: .75rem 0; color: var(--graphite); text-decoration: none; }
+
+/* Larger screens: the bar is a column on the left. An iPhone lying down is one too. The same limit is in lib/wide.ts. */
+@media (min-width: 744px) {
+  :root { --bar: calc(5.25rem + env(safe-area-inset-left)); --list: clamp(17rem, 34vw - 1.75rem, 22rem); }
+  body { max-width: none; padding: env(safe-area-inset-top) max(2rem, env(safe-area-inset-right)) calc(2rem + env(safe-area-inset-bottom)) calc(var(--bar) + 2rem); }
+  main { max-width: 46rem; }
+  nav {
+    inset: 0 auto 0 0; width: var(--bar); flex-direction: column; justify-content: flex-start; gap: .4rem;
+    padding: calc(1rem + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 0; border-right: 1px solid var(--hair);
+  }
+  nav a, nav button { flex: none; width: 100%; padding: .7rem 0; }
+  nav button { order: -1; margin-bottom: .6rem; }
+  nav button svg { width: 3rem; height: 3rem; margin: 0; padding: .7rem; }
+
+  /* Each one scrolls by itself, and the page doesn't. */
+  main.beside { max-width: none; margin-left: var(--list); }
+  .side {
+    position: fixed; inset: 0 auto 0 var(--bar); width: var(--list); overflow-y: auto; overscroll-behavior: contain;
+    padding: env(safe-area-inset-top) 1.25rem calc(1.5rem + env(safe-area-inset-bottom)); border-right: 1px solid var(--hair);
+  }
+  .side h1 { margin: 1.1rem 0 1rem; font-size: 2rem; }
+  .side [aria-current="page"] { margin: 0 -.75rem; padding-inline: .75rem; border-radius: 10px; background: var(--hair); }
+  .beside > h1 { font-size: 1.9rem; }
+  .conversation {
+    left: calc(var(--bar) + var(--list)); grid-template-columns: minmax(0, 46rem); justify-content: center; max-width: none;
+    padding: env(safe-area-inset-top) max(1.75rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) 1.75rem;
+  }
+  .conversation header { padding-top: 1rem; }
+  .conversation h1 { font-size: 1.7rem; }
+  .conversation .back { display: none; }
+  .beside > .empty { display: grid; place-items: center; min-height: calc(100vh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)); color: var(--graphite); text-align: center; }
+}
+/* With less than this the drawings of the charts are too small to read beside the log. */
+@media (min-width: 1000px) {
+  main:has(> .home) { max-width: 72rem; }
+  .home { clear: both; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 3rem; }
+  /* Beside the magnifier, which only leaves room for itself. */
+  .home > :first-child { margin-top: -3.25rem; }
+  .notice ~ .home > :first-child { margin-top: 0; }
+  .home > :last-child > section:first-child { border-top: 0; }
+}
+/* Lying down there is little height, and with the keyboard almost none. */
+@media (min-width: 744px) and (max-height: 30rem) {
+  nav { gap: 0; padding-top: .5rem; }
+  nav a, nav button { padding: .4rem 0; }
+  nav button { margin-bottom: .25rem; }
+  nav button svg { width: 2.5rem; height: 2.5rem; padding: .5rem; }
+  .conversation header { padding: .5rem 0; }
+  .conversation h1 { font-size: 1.35rem; }
+}
+@container (max-height: 15rem) {
+  .conversation > header:first-child { display: none; }
+  .talk { grid-row: 2; }
+  .conversation form { grid-row: 3; }
+}
 
 /* Going into a screen and back moves sideways, as in a native app. Tabs only fade. */
 ::view-transition-group(*) { animation-duration: .24s; animation-timing-function: cubic-bezier(.3, .8, .3, 1); }

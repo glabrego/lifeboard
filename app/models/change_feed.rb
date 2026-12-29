@@ -3,7 +3,7 @@
 class ChangeFeed
   # Raise it when the shape of the data changes, together with SCHEMA in
   # web/src/lib/db.ts. Devices then get the new front end and start over.
-  SCHEMA = 10
+  SCHEMA = 11
   COLLECTIONS = {
     days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task,
     calendars: Calendar, events: Event, event_edits: EventEdit,
@@ -41,6 +41,9 @@ class ChangeFeed
 
     def collection(model, changes)
       deleted, saved = changes.select { |change| change.record_type == model.name }.partition(&:deleted)
-      { saved: model.for_devices.where(id: saved.map(&:record_id)).map(&:to_device), deleted: deleted.map(&:record_id) }
+      deleted, saved = [ deleted, saved ].map { |part| part.map(&:record_id) }
+      records = model.for_devices.where(id: saved)
+      # What isn't for the devices anymore, such as a deleted channel, is gone for them.
+      { saved: records.map(&:to_device), deleted: deleted + (saved - records.map(&:id)) }
     end
 end

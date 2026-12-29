@@ -127,9 +127,14 @@ test("gives lists of files and questions to the messages of a copy made before t
   const old = new Dexie(db.name)
   old.version(6).stores({ channels: "id", messages: "id", commands: "id", state: "key" })
   await old.table("messages").bulkPut([ { id: 1, text: "Oi", question: null }, { id: 2, text: "Posso?", question: { id: 3, open: true, options: [] } } ])
+  await old.table("channels").bulkPut([ { id: 1, position: 1 }, { id: 2, position: 2 } ])
   old.close()
+  expect(await db.channels.toArray()).toEqual([
+    { id: 1, position: 1, kind: "channel", instructions: null, main: true },
+    { id: 2, position: 2, kind: "channel", instructions: null, main: false }
+  ])
   expect(await db.messages.toArray()).toEqual([
-    { id: 1, text: "Oi", speech: null, attachments: [], questions: [] },
-    { id: 2, text: "Posso?", speech: null, attachments: [], questions: [ { id: 3, open: true, text: null, outcome: null, result: null, options: [] } ] }
+    { id: 1, text: "Oi", speech: null, intent: null, attachments: [], questions: [] },
+    { id: 2, text: "Posso?", speech: null, intent: null, attachments: [], questions: [ { id: 3, open: true, text: null, outcome: null, result: null, options: [] } ] }
   ])
 })

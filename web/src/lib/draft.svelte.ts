@@ -2,6 +2,9 @@ import { keepDraft, readDraft } from "./conversations"
 import { Recording } from "./recording.svelte"
 import { Uploads, type Upload } from "./uploads.svelte"
 
+// The place of what he captures. No channel has this id.
+export const CAPTURED = 0
+
 // The message being written in a channel. It outlives the screen, so the files
 // go on while he looks at something else.
 export class Draft {
@@ -27,6 +30,13 @@ export class Draft {
     if (!this.text && !this.files.list.length) this.key = crypto.randomUUID()
     const files = this.files.list.map(({ key, name, attachment }) => ({ key, name, attachment }))
     keepDraft(this.channel, { text: this.text, key: this.key, files })
+  }
+
+  // What is here goes as another message.
+  renew() {
+    this.key = crypto.randomUUID()
+    this.keep()
+    return this.key
   }
 
   sent(uploads: Upload[]) {

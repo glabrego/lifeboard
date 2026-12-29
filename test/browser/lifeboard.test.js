@@ -99,7 +99,7 @@ for (const browserType of [ chromium, webkit ]) {
 
       // Screens change without loading a page, and going back keeps the place.
       await page.evaluate(() => { window.samePage = true })
-      await page.getByRole("link", { name: "Cafés" }).click()
+      await page.getByRole("link", { name: "Ver todos os cafés" }).click()
       await page.getByRole("heading", { name: "Cafés" }).waitFor()
       await page.waitForTimeout(400)
       await page.evaluate(() => scrollTo(0, 200))
@@ -114,7 +114,9 @@ for (const browserType of [ chromium, webkit ]) {
       assert.ok(await page.evaluate(() => window.samePage))
 
       // Workouts have a list too, and each one leads to its day.
-      await page.getByRole("link", { name: "Treinos" }).click()
+      await page.getByRole("link", { name: "Início" }).first().click()
+      await page.waitForTimeout(400)
+      await page.getByRole("link", { name: "Ver todos os treinos" }).click()
       await page.getByRole("heading", { name: "Treinos" }).waitFor()
       await page.waitForTimeout(400)
       assert.equal(await page.locator(".rows a").count(), 2)
@@ -122,12 +124,12 @@ for (const browserType of [ chromium, webkit ]) {
       await page.getByRole("heading", { name: "Caminhada de quinta" }).waitFor()
       const workout = new globalThis.URL(page.url()).pathname
       assert.match(await page.locator("dl").innerText(), /5 km\s+Tempo\s+50 min/)
-      assert.equal(await page.locator("nav a[aria-current]").innerText(), "Treinos")
+      assert.equal(await page.locator("nav a[aria-current]").innerText(), "Início")
       await page.waitForTimeout(400)
       await page.getByRole("link", { name: "Ver o dia inteiro" }).click()
       await page.getByText("ficou doce").waitFor()
       await page.waitForTimeout(400)
-      await page.getByRole("link", { name: "Cafés" }).click()
+      await page.getByRole("link", { name: "Ver todos os cafés" }).click()
       await page.locator(`.rows a[href="${coffee}"]`).waitFor()
       await page.waitForTimeout(400)
 

@@ -1,9 +1,9 @@
 # Serves the front end for any address that isn't a file or the API.
 class AppController < ApplicationController
-  # Everything Lifeboard loads comes from its own server, or is a photo that he has
-  # just chosen on the device.
+  # Everything Lifeboard loads comes from its own server, or is a photo or a
+  # recording that he has just made on the device.
   CONTENT_SECURITY_POLICY = {
-    "default-src" => "'self'", "img-src" => "'self' data: blob:", "object-src" => "'none'", "base-uri" => "'none'",
+    "default-src" => "'self'", "img-src" => "'self' data: blob:", "media-src" => "'self' blob:", "object-src" => "'none'", "base-uri" => "'none'",
     "form-action" => "'self'", "frame-ancestors" => "'none'"
   }.map { |directive| directive.join(" ") }.join("; ").freeze
 

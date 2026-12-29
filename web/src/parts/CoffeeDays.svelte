@@ -20,4 +20,5 @@
       </li>
     {/each}
   </ol>
+  <p class="more"><a href="/cafes">Ver todos os cafés ›</a></p>
 </section>

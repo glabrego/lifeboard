@@ -6,7 +6,8 @@
   import { joined } from "../lib/wave"
   import Wave from "./Wave.svelte"
 
-  let { file }: { file: Attachment } = $props()
+  // The address is another one for what he recorded and wasn't sent yet.
+  let { file, src = originalUrl(file) }: { file: Pick<Attachment, "id" | "seconds" | "wave" | "original">, src?: string } = $props()
 
   let audio: HTMLAudioElement | undefined = $state()
   let playing = $state(false)
@@ -66,9 +67,9 @@
 
 {#if file.original}
   <div class="voice">
-    <audio bind:this={audio} preload="none" src={originalUrl(file)} onplay={() => { playing = true }} onpause={() => { playing = false }} onended={() => { position = 0 }}
+    <audio bind:this={audio} preload="none" {src} onplay={() => { playing = true }} onpause={() => { playing = false }} onended={() => { position = 0 }}
       onloadedmetadata={loaded} onerror={failed}></audio>
-    <button aria-label={playing ? "Pausar áudio" : "Tocar áudio"} onclick={toggle}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M9 7v10M15 7v10" : "M9 6.5v11l9-5.5z"} fill={playing ? "none" : "currentColor"} /></svg></button>
+    <button type="button" aria-label={playing ? "Pausar áudio" : "Tocar áudio"} onclick={toggle}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={playing ? "M9 7v10M15 7v10" : "M9 6.5v11l9-5.5z"} fill={playing ? "none" : "currentColor"} /></svg></button>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div class={[ "position", !file.wave && "plain-bar" ]} onpointerdown={point} onpointermove={point} style:--part={position / length}>
       {#if file.wave}<Wave bars={(most) => joined(file.wave!, most)} heard />{/if}

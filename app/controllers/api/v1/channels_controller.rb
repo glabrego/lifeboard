@@ -1,11 +1,34 @@
 class Api::V1::ChannelsController < Api::BaseController
   include OwnerOnly
+  include TakesMessages
 
-  before_action :find_channel
+  rescue_from(Channel::Main) { render json: { error: "main_channel" }, status: :unprocessable_content }
 
-  # For every device. It isn't part of their copy, so there is no change to record.
+  before_action :find_channel, only: %i[ update reading stop ]
+
+  # A temporary conversation comes with its first message, so there is never an empty one.
+  def create
+    if params[:kind] == "temporary"
+      message = take(params.expect(message: [ :text, :key, attachments: [] ])) { |text, files| Channel.start_temporary(text, files) }
+      render json: { id: message.channel_id, message_id: message.id }, status: :created
+    else
+      # Any other kind is refused by the channel.
+      channel = Channel.open(params.expect(:key), kind: params[:kind], **written)
+      render json: { id: channel.id }, status: :created
+    end
+  end
+
+  # Only what was sent changes. Notifications are for every device and aren't part of
+  # their copy, so there is no change to record.
   def update
-    @channel.update_columns(notifies: params[:notifies] == true)
+    @channel.update!(written)
+    @channel.update_columns(notifies: params[:notifies] == true) if params.key?(:notifies)
+    head :no_content
+  end
+
+  # Nothing to do when it is already gone.
+  def destroy
+    Channel.transaction { Channel.kept.find_by(id: params[:id])&.remove }
     head :no_content
   end
 
@@ -25,5 +48,6 @@ class Api::V1::ChannelsController < Api::BaseController
   end
 
   private
-    def find_channel = (@channel = Channel.find_by(id: params[:id])) || not_found
+    def find_channel = @channel = Channel.kept.find(params[:id])
+    def written = params.permit(:name, :instructions).to_h.symbolize_keys
 end

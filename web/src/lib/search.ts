@@ -75,14 +75,15 @@ export function eventItems(events: Appointment[], today: string): Item[] {
 }
 
 export function messageItems(messages: Message[], channels: Channel[], today: string): Item[] {
-  const names = new Map(channels.map(({ id, name }) => [ id, name ]))
+  const byId = new Map(channels.map((channel) => [ channel.id, channel ]))
   return messages.toSorted((a, b) => b.id - a.id).map((message) => {
     const { id, channel_id, author, sent_at, attachments } = message
     const date = isoDate(new Date(sent_at))
+    const channel = byId.get(channel_id)
     return {
       type: "messages", id, ahead: false, date,
-      about: `${author === "owner" ? "Você" : "Dobby"}, ${dayAndYear(date, today)}, ${clock(sent_at)}`,
-      name: names.get(channel_id) ?? "",
+      about: `${author === "owner" ? "Você" : "Dobby"}, ${dayAndYear(date, today)}, ${clock(sent_at)}${channel?.kind === "temporary" ? " · conversa temporária" : ""}`,
+      name: channel?.name ?? "",
       texts: [ ...new Set([ said(message), ...suggestionsOf(message).map(inWords), ...attachments.flatMap(({ kind, name }) => kind === "voice" ? [] : name) ]) ].filter(Boolean),
       href: `${conversationPath(channel_id)}#message-${id}`
     }

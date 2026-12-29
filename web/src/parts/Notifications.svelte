@@ -63,7 +63,7 @@
         </p>
       {/if}
       {#if settings.channels.length}
-        <h3>Conversas que avisam</h3>
+        <h3>Canais que avisam</h3>
         <ul>
           {#each settings.channels as { id, name, notifies } (id)}
             <li><label class="choice"><input type="checkbox" role="switch" checked={notifies} disabled={working} onchange={({ currentTarget }) => change(id, currentTarget)}> {name}</label></li>

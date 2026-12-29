@@ -16,7 +16,8 @@ const QUIET = 0.02
 const STOPPED = {
   limit: "A gravação parou em 10 minutos, que é o máximo. Você pode enviar ou descartar.",
   interrupted: "A gravação foi interrompida. O que você falou até ali está aqui, para enviar ou descartar.",
-  left: "A gravação parou quando você saiu da conversa. Você pode enviar ou descartar."
+  left: "A gravação parou quando você saiu da conversa. Você pode enviar ou descartar.",
+  closed: "A gravação parou quando você fechou a captura. Você pode enviar ou descartar."
 }
 
 const REFUSALS: Record<string, string> = {
@@ -53,6 +54,9 @@ export class Recording {
   // The message is on its way, and can't be taken back.
   get locked() { return this.state === "sending" && this.#upload?.state === "there" }
 
+  // The file, once it stopped and there is something to hear.
+  get upload() { return this.#upload }
+
   constructor(readonly put = sendIt, readonly forget = deleteIt, readonly pause = wait) {}
 
   async start() {
@@ -78,6 +82,12 @@ export class Recording {
       this.problem = REFUSALS[(error as Error).name] ?? "Este navegador não grava áudio."
     }
   }
+
+  // For him to hear it before he sends it.
+  stop() { return this.#end() }
+
+  // What is sent next is another message, with the same voice.
+  renew() { return this.#key = crypto.randomUUID() }
 
   // Stops it, if it is still going, and sends it. Returns whether it was sent.
   async send(post: Post): Promise<boolean> {
@@ -119,9 +129,9 @@ export class Recording {
   }
 
   // The microphone is never on in a screen that he isn't seeing.
-  async leave() {
+  async leave(why: "left" | "closed" = "left") {
     this.#left = true
-    if (this.state === "recording") await this.#end("left")
+    if (this.state === "recording") await this.#end(why)
   }
 
   #tick(microphone: Microphone) {

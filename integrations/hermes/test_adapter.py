@@ -24,12 +24,17 @@ URL = os.environ["LIFEBOARD_TEST_URL"]
 CURSOR = " \u2589"
 
 # A Hermes of its own, with the plugin installed the way it is in the real one.
-HOME = Path(os.environ["HERMES_HOME"])
+HOME = Path(os.environ["HERMES_HOME"]).resolve()
 assert not (HOME / "config.yaml").exists(), "HERMES_HOME has to be an empty directory"
+# Without this the import of the gateway can start this file again, to update Hermes.
+os.environ |= {"HERMES_HOME": str(HOME), "HERMES_DISABLE_LAZY_INSTALLS": "1"}
 shutil.copytree(Path(__file__).parent, HOME / "plugins/lifeboard", ignore=shutil.ignore_patterns("test_*", "__pycache__"))
+# As the README says.
+ROUTE = {"name": "lifeboard-temporary", "platform": "lifeboard", "user_id": "temporary", "profile": "temporary"}
 (HOME / "config.yaml").write_text(json.dumps({
     "plugins": {"enabled": ["lifeboard", "estufa"]},
     "streaming": {"enabled": True},
+    "gateway": {"multiplex_profiles": True, "profile_routes": [ROUTE]},
     "platforms": {"lifeboard": {"enabled": True, "extra": {"url": URL, "channel_prompts": {"notas": "Regras de notas"}, "action_command": str(HOME / "fazer")}}},
     # Hermes itself runs, with these in the place of the services.
     "tts": {"provider": "papagaio", "providers": {"papagaio": {"type": "command", "command": f"{HOME}/falar {{input_path}} {{output_path}}"}}},
@@ -95,6 +100,12 @@ write_skill("status", "Never offered as a skill.")
 (HOME / "plugins/estufa/__init__.py").write_text(
     "def register(ctx):\n    ctx.register_command('estufa', lambda text: 'ok', description='Abre a estufa', args_hint='<horas>')\n")
 
+from gateway import run
+
+# From a directory inside ~/.hermes, Hermes would find the real profiles. Not before the import, which needs the real one.
+os.environ["HOME"] = str(HOME)
+
+from agent import title_generator
 from agent.i18n import t
 from agent.secret_scope import get_secret
 from agent.skill_bundles import resolve_bundle_command_key
@@ -108,8 +119,15 @@ from gateway.platforms import base
 from gateway.session_ingress_media import capture_native_media
 from hermes_cli.commands import COMMAND_REGISTRY, is_gateway_known_command
 from hermes_cli.plugins import discover_plugins
+from hermes_constants import get_default_hermes_root, get_hermes_home
+from persistence.conversation.messages import NewMessage
 from speech.transcription import transcriber
 from tools import tts_tool
+
+# No model is asked for anything here.
+title_generator.generate_title = lambda text: None
+
+assert get_default_hermes_root() == HOME, "Never the real profiles"
 
 OWNER = {"Tailscale-User-Login": "dona@example.com", "X-Lifeboard": "1"}
 
@@ -988,6 +1006,469 @@ async def check_voices(transport, plugin, adapter, owner, channel, feed, receive
     plugin.PAUSE = pause
 
 
+async def write_to(owner, path, text, **more):
+    """What he writes or captures, or the first message of a temporary conversation."""
+    message = {"text": text, "key": str(uuid.uuid4()), **more}
+    answer = await owner.post(f"/api/v1/{path}", json={"kind": "temporary", "message": message} if path == "channels" else message)
+    assert answer.status_code == 201, answer.text
+    return answer.json()
+
+
+async def send_file(owner, content, name, **headers):
+    key = str(uuid.uuid4())
+    answer = await owner.put(f"/api/v1/attachments/{key}", content=content, headers={"X-File-Name": name, **headers})
+    assert answer.status_code == 201, answer.text
+    return key
+
+
+async def check_captures(transport, plugin, owner, channel, feed, received):
+    """What he captures is done one by one, and never in the middle of something else."""
+    received.clear()
+    pause, starting = plugin.PAUSE, plugin.STARTING
+    plugin.PAUSE = 0.1
+
+    async def true(check, seconds=10):
+        async def look():
+            return check()
+        await until(look, seconds)
+
+    async def state(message_id):
+        return next(message["state"] for message in (await feed())["messages"]["saved"] if message["id"] == message_id)
+
+    async def became(message_id, expected):
+        async def there():
+            return await state(message_id) == expected
+        await until(there)
+
+    async def instruct(text):
+        assert (await owner.patch(f"/api/v1/channels/{channel}", json={"instructions": text})).status_code == 204
+
+    # The instructions of the channel come with each message, after what the settings say.
+    await instruct("Responde em uma linha.")
+    await write_to(owner, f"channels/{channel}/messages", "Oi")
+    await true(lambda: received)
+    assert received[0].channel_prompt == "Regras de notas\n\nResponde em uma linha.", received[0]
+    await instruct("")
+    await write_to(owner, f"channels/{channel}/messages", "/status")
+    await true(lambda: len(received) == 2)
+    assert (received[1].channel_prompt, received[1].kind, received[1].allow_gateway_control) == ("Regras de notas", "command", None), received[1]
+    # Neither of them became a turn, and enough time has passed.
+    transport.sent.clear()
+
+    # The second one waits for the first, even in the moment when Lifeboard doesn't know of the turn yet.
+    received.clear()
+    task = (await write_to(owner, "captures", "/regar as plantas amanhã", intent="task"))["id"]
+    event = (await write_to(owner, "captures", "Festa na estufa sábado às 15h", intent="event"))["id"]
+    await true(lambda: received)
+    first = received[0]
+    assert (first.text, first.kind, first.message_id, first.allow_gateway_control) == ("/regar as plantas amanhã", "text", str(task), False), first
+    assert first.channel_prompt.startswith("Regras de notas\n\n") and "**Tarefa criada**" in first.channel_prompt, first.channel_prompt
+    assert "**Evento criado**" not in first.channel_prompt and "{" not in first.channel_prompt
+    await asyncio.sleep(0.5)
+    assert len(received) == 1 and await state(task) == "waiting", "It was confirmed before the turn started"
+    await transport.processing_started("notas", str(task))
+    await became(task, "delivered")
+    await asyncio.sleep(0.5)
+    assert len(received) == 1, "It interrupted a turn"
+    # However it comes, as from a Lifeboard that didn't hear of the turn.
+    asked = {"id": 0, "channel": "notas", "name": "Notas", "text": "Outra", "intent": "task"}
+    news = {"messages": [asked], "answers": [], "stops": []}
+
+    async def nowhere(message):
+        raise AssertionError("It interrupted a turn")
+    assert await transport._take(news, nowhere) is True
+    # The stop button works meanwhile.
+    await owner.post(f"/api/v1/channels/{channel}/stop")
+    await true(lambda: len(received) == 2)
+    assert received[1].text == "/stop"
+    await transport.processing_finished("notas", str(task), "success")
+    await true(lambda: len(received) == 3)
+    second = received[2]
+    assert (second.text, second.message_id) == ("Festa na estufa sábado às 15h", str(event)) and "**Evento criado**" in second.channel_prompt, second
+    await transport.processing_started("notas", str(event))
+    await became(event, "delivered")
+    await transport.processing_finished("notas", str(event), "success")
+
+    # Between a message of his and its turn it waits too.
+    received.clear()
+    said = (await write_to(owner, f"channels/{channel}/messages", "Oi"))["id"]
+    await true(lambda: received)
+    after = (await write_to(owner, "captures", "Comprar adubo", intent="task"))["id"]
+    await asyncio.sleep(0.5)
+    assert len(received) == 1, "It would interrupt the turn that is about to start"
+    await transport.processing_started("notas", str(said))
+    await transport.processing_finished("notas", str(said), "success")
+    await true(lambda: len(received) == 2)
+    assert received[1].message_id == str(after)
+
+    # One that never becomes a turn doesn't hold the rest forever.
+    await transport.processing_started("notas", str(after))
+    await transport.processing_finished("notas", str(after), "success")
+    plugin.STARTING = 0.5
+    received.clear()
+    for text in ("Podar a roseira", "Trocar a terra"):
+        await write_to(owner, "captures", text, intent="task")
+    await true(lambda: len(received) == 2)
+    assert [message.text for message in received] == ["Podar a roseira", "Trocar a terra"]
+
+    # Before there were kinds, instructions and captures.
+    before = []
+
+    async def dispatch(message):
+        before.append(message)
+    old = {"id": 0, "channel": "notas", "name": "Notas", "text": "/status", "attachments": []}
+    assert not await transport._take({"messages": [old], "answers": [], "stops": []}, dispatch)
+    assert [(message.kind, message.user_id, message.channel_prompt, message.allow_gateway_control) for message in before] == [
+        ("command", "owner", "Regras de notas", None)], before
+
+    # Without a gateway that says who would answer a temporary conversation, nobody does.
+    received.clear()
+    opened = await write_to(owner, "channels", "Qual é a capital da Islândia?")
+    await refused(plugin, feed, opened)
+    await owner.post(f"/api/v1/channels/{opened['id']}/stop")
+    await asyncio.sleep(0.5)
+    assert not received, received
+    plugin.PAUSE, plugin.STARTING = pause, starting
+
+
+async def refused(plugin, feed, opened):
+    """He is told in the conversation, once, and the message doesn't come again."""
+    async def told():
+        messages = [message for message in (await feed())["messages"]["saved"] if message["channel_id"] == opened["id"]]
+        return messages if len(messages) > 1 and messages[0]["state"] == "delivered" else None
+    messages = await until(told)
+    assert [message["text"] for message in messages[1:]] == [plugin.NOT_READY], messages
+
+
+async def check_temporary(platform, plugin, owner, feed):
+    """With the gateway itself, up to where a turn would start."""
+    from agent.runtime_scope import bind_profile_scope
+    from gateway.profile_routing import match_profile_route, parse_profile_routes
+    from gateway.run_runtime import initialize_gateway_runtime
+    from gateway.runtime_ownership import process_ownership
+    from gateway.session import build_session_key
+    from hermes_cli.profiles import profiles_to_serve
+    lifeboard = Platform("lifeboard")
+    plugin.PAUSE = 0.1
+    homes = {name: HOME / "profiles" / name for name in ("temporary", "outra")}
+    for home in homes.values():
+        home.mkdir(parents=True)
+        (home / "config.yaml").write_text("{}")
+
+    def allow(*users):
+        (HOME / ".env").write_text(f"LIFEBOARD_CHAT_ALLOWED_USERS={','.join(users)}\n")
+
+    allow("owner", "temporary")
+    config = load_gateway_config()
+    routes, served = config.profile_routes, tuple(profiles_to_serve(multiplex=True))
+    assert config.multiplex_profiles and {name for name, _ in served} == {"default", *homes}, served
+    config._runtime_profile_homes = served
+    process_ownership.reserve([home for _, home in served])
+    runner = run.GatewayRunner(config)
+    await initialize_gateway_runtime(runner)
+    adapter = runner.adapters[lifeboard] = runner._create_adapter(lifeboard, platform)
+    runner._wire_adapter_handlers(adapter)
+    transport, events = adapter.transport, []
+
+    async def handle(event):
+        events.append(event)
+    adapter.handle_message = handle
+
+    async def true(check, seconds=10):
+        async def look():
+            return check()
+        await until(look, seconds)
+
+    async def arrived(message_id):
+        await true(lambda: any(event.message_id == str(message_id) for event in events))
+        return next(event for event in events if event.message_id == str(message_id))
+
+    assert await adapter.connect()
+
+    # Anything missing or wrong, and nobody answers. Above all, not the profile that can do everything.
+    def route(**changes):
+        return parse_profile_routes([ROUTE | changes])
+    wrong = {
+        "no route": {"profile_routes": []},
+        "a route for someone else": {"profile_routes": route(user_id="owner")},
+        "a route of another platform": {"profile_routes": route(platform="telegram")},
+        "a route that is off": {"profile_routes": route(enabled=False)},
+        "another profile": {"profile_routes": route(profile="outra")},
+        "the default profile": {"profile_routes": route(profile="default")},
+        "a profile that doesn't exist": {"profile_routes": route(profile="nenhuma")},
+        "a profile that isn't served": {"_runtime_profile_homes": tuple(pair for pair in served if pair[0] != "temporary")},
+        "one profile for everything": {"multiplex_profiles": False},
+    }
+    right = {name: getattr(config, name) for name in ("profile_routes", "_runtime_profile_homes", "multiplex_profiles")}
+    for name, changes in wrong.items():
+        for setting, value in (right | changes).items():
+            setattr(config, setting, value)
+        await refused(plugin, feed, await write_to(owner, "channels", f"Com {name}?"))
+        assert not events, name
+    for setting, value in right.items():
+        setattr(config, setting, value)
+    allow("owner")
+    await refused(plugin, feed, await write_to(owner, "channels", "Sem permissão?"))
+    allow("owner", "temporary")
+    away = homes["temporary"].rename(HOME / "guardada")
+    await refused(plugin, feed, await write_to(owner, "channels", "Sem o perfil?"))
+    away.rename(homes["temporary"])
+    # A channel doesn't need any of it.
+    config.profile_routes = []
+    notes = next(channel for channel in (await feed())["channels"]["saved"] if channel["main"])
+    event = await arrived((await write_to(owner, f"channels/{notes['id']}/messages", "/restart"))["id"])
+    assert event.get_command() == "restart"
+    config.profile_routes = routes
+    events.clear()
+
+    # Each conversation has its own history, in the profile without powers. What looks like a command is text.
+    def identity(event):
+        return runner._canonicalize(event.source)
+
+    def key_of(event):
+        key = runner.session_store._generate_session_key(event.source)
+        assert key == build_session_key(event.source, profile=event.source.profile)
+        return key
+
+    conversations = [await write_to(owner, "channels", text) for text in ("/restart agora", "/regar-plantas e depois?")]
+    first, second = [await arrived(conversation["message_id"]) for conversation in conversations]
+    for event in (first, second):
+        assert (identity(event).runtime_profile, identity(event).runtime_home) == ("temporary", homes["temporary"]), identity(event)
+        assert event.get_command() is None and event.message_type.value == "text" and runner._is_user_authorized_for_source(event.source)
+        found = match_profile_route(routes, "lifeboard", chat_id=event.source.chat_id, user_id=event.source.user_id)
+        assert found.profile == "temporary"
+    assert first.text == "/restart agora" and key_of(first) != key_of(second)
+    assert all(key_of(event).startswith("agent:temporary:") for event in (first, second)), key_of(first)
+    again = await arrived((await write_to(owner, f"channels/{conversations[0]['id']}/messages", "E agora?"))["id"])
+    assert key_of(again) == key_of(first)
+
+    # The stop button stops that conversation, and is a command.
+    events.clear()
+    await owner.post(f"/api/v1/channels/{conversations[0]['id']}/stop")
+    await true(lambda: events)
+    assert events[0].get_command() == "stop" and key_of(events[0]) == key_of(first)
+    # Even when Lifeboard hasn't said yet what it is, as after a restart.
+    transport.kinds.clear()
+    assert transport._inbound(first.source.chat_id, "/stop").user_id == "temporary"
+
+    # A channel never goes there, whatever its name is.
+    async def open_channel(name):
+        answer = await owner.post("/api/v1/channels", json={"kind": "channel", "key": str(uuid.uuid4()), "name": name})
+        assert answer.status_code == 201, answer.text
+        return answer.json()["id"]
+    channels = [await open_channel(name) for name in ("Receitas", "Receitas", "Temporary", "Temporary 0123456789ab")]
+    in_channels = [await arrived((await write_to(owner, f"channels/{channel}/messages", "Oi"))["id"]) for channel in channels]
+    assert [event.source.chat_id for event in in_channels] == ["receitas", "receitas-2", "temporary", "temporary-0123456789ab"]
+    for event in in_channels:
+        assert (identity(event).runtime_profile, identity(event).runtime_home) == ("default", HOME) and event.source.user_id == "owner"
+        assert match_profile_route(routes, "lifeboard", chat_id=event.source.chat_id, user_id="owner") is None
+
+    # Files are copied to the profile that answers, and what he said is only found there.
+    photo = await send_file(owner, camera_photo(), "foto.jpg")
+    # The same recording was already heard in a channel.
+    run_inbound_transcription._GATE_TRANSCRIPTS.clear()
+    (HOME / "dito").write_text("Que flor é essa?")
+    voices = Path(__file__).parents[2] / "test/fixtures/voices"
+    voice = await send_file(owner, (voices / "safari.mp4").read_bytes(), "voz", **{"X-Voice-Seconds": "1"})
+    with_photo = await arrived((await write_to(owner, "channels", "", attachments=[photo]))["message_id"])
+    with_voice = await arrived((await write_to(owner, "channels", "", attachments=[voice]))["message_id"])
+    for event in (with_photo, with_voice):
+        assert identity(event).runtime_profile == "temporary"
+        with bind_profile_scope(homes["temporary"]):
+            copies = capture_native_media(event.media_urls)
+        assert len(copies) == 1 and Path(copies[0]["path"]).is_relative_to(homes["temporary"]) and copies[0]["size"], copies
+        event.copy = copies[0]["path"]
+    assert run_inbound_transcription._take_gate_transcript(with_voice.copy) is None
+    with bind_profile_scope(homes["temporary"]):
+        assert run_inbound_transcription._take_gate_transcript(with_voice.copy) == "Que flor é essa?"
+
+    # Its name is the subject, as Hermes names its own sessions, with the keys of the profile that answers.
+    asked = []
+
+    def named(text):
+        asked.append((text, get_hermes_home()))
+        if "Falha" in text:
+            raise RuntimeError("Sem conexão")
+        return "Saudação de bom dia" if "Bom dia" in text else f"Assunto {len(asked)}"
+    title_generator.generate_title = named
+
+    async def name_of(conversation):
+        return next(channel["name"] for channel in (await feed())["channels"]["saved"] if channel["id"] == conversation["id"])
+
+    async def becomes(conversation, name):
+        async def there():
+            return await name_of(conversation) == name
+        await until(there)
+
+    async def say(conversation, text, **more):
+        return await arrived((await write_to(owner, f"channels/{conversation['id']}/messages", text, **more))["id"])
+
+    async def talk(text, **more):
+        conversation = await write_to(owner, "channels", text, **more)
+        return conversation, (await arrived(conversation["message_id"])).source.chat_id
+
+    # What is covered isn't told, and the answer doesn't wait for the name.
+    conversation, key = await talk("A senha ||girassol|| serve para regar?")
+    await becomes(conversation, "Assunto 1")
+    assert asked[0] == ("A senha   serve para regar?", homes["temporary"]), asked
+    await say(conversation, "E outra coisa bem diferente?")
+    await true(lambda: not transport.naming)
+    assert len(asked) == 1, asked
+
+    # A greeting has no subject yet. Neither has one that Hermes doesn't find, or can't look for.
+    conversation, key = await talk("Oi")
+    assert not transport.naming and await name_of(conversation) == "Oi"
+    await say(conversation, "Quando podo a roseira?")
+    await becomes(conversation, "Assunto 2")
+    assert asked[1][0] == "Oi\n\nQuando podo a roseira?", asked
+    for text in ("Bom dia para você", "Falha ao regar tudo"):
+        conversation, key = await talk(text)
+        await true(lambda: not transport.naming)
+        assert await name_of(conversation) == text
+    asked.clear()
+
+    # The subject of a photo is in the answer, also when it grows on the screen.
+    photo = await send_file(owner, camera_photo(), "foto.jpg")
+    conversation, key = await talk("O que é isso?", attachments=[photo])
+    assert not asked
+    await transport.processing_started(key, "1")
+    receipt = await transport.send(Outbound(key, "Uma" + plugin.CURSOR))
+    await transport.edit(key, receipt.message_id, "Uma jiboia", final=True)
+    await transport.processing_finished(key, "1", "success")
+    await becomes(conversation, "Assunto 1")
+    assert asked[0][0] == "O que é isso?\n\nUma jiboia", asked
+    # And of a voice, in what was heard.
+    run_inbound_transcription._GATE_TRANSCRIPTS.clear()
+    voice = await send_file(owner, (voices / "safari.mp4").read_bytes(), "voz", **{"X-Voice-Seconds": "1"})
+    conversation, key = await talk("", attachments=[voice])
+    await becomes(conversation, "Assunto 2")
+    assert asked[1][0] == "Que flor é essa?", asked
+    title_generator.generate_title = lambda text: None
+
+    # An answer there can be heard, with the voice of his Hermes.
+    receipt = await transport.send(Outbound(first.source.chat_id, "Reykjavik"))
+    assert (await owner.post(f"/api/v1/messages/{receipt.message_id}/speech")).status_code == 204
+
+    async def spoken():
+        message = next(message for message in (await feed())["messages"]["saved"] if message["id"] == int(receipt.message_id))
+        assert message["speech"] != "failed"
+        return any(file["kind"] == "voice" for file in message["attachments"])
+    await until(spoken)
+
+    await check_forgetting(transport, plugin, owner, runner, homes, first, second, in_channels, conversations, channels)
+    await adapter.disconnect()
+
+
+async def check_forgetting(transport, plugin, owner, runner, homes, first, second, in_channels, conversations, channels):
+    """All the history of the conversation that he deleted, and nothing of any other."""
+    from gateway.session import SessionSource
+    from gateway.session_authorities import authority_for_home, owner_scope
+    store = runner.session_store
+    plugin.FORGET_AGAIN = 0.1
+    recipes, more_recipes = in_channels[:2]
+    elsewhere = SessionSource(platform=Platform("telegram"), chat_id="receitas", chat_type="dm", user_id="receitas")
+    sources = {"first": first.source, "second": second.source, "recipes": recipes.source, "more": more_recipes.source, "elsewhere": elsewhere}
+    sessions, places = {}, {}
+    for name, source in sources.items():
+        places[name] = home = homes["temporary"] if name in ("first", "second") else HOME
+        authority = authority_for_home(runner, home)
+        # The last one is going on, and the ones before it ended.
+        entries = [store.get_or_create_session(source, force_new=number > 0) for number in range(3)]
+        sessions[name] = [entry.session_id for entry in entries]
+        assert len(set(sessions[name])) == 3
+        with owner_scope(authority):
+            for session_id in sessions[name]:
+                authority.persistence.messages.append(session_id, NewMessage("user", f"Sobre {name}"))
+                (home / "sessions").mkdir(exist_ok=True)
+                (home / "sessions" / f"{session_id}.jsonl").write_text("{}")
+            authority.persistence.sessions.set_archived(sessions[name][0], True)
+            authority.persistence.sessions.set_pinned(sessions[name][1], True)
+
+    def left(name):
+        """What there still is of a conversation: sessions, files and what would continue it."""
+        authority = authority_for_home(runner, places[name])
+        with owner_scope(authority):
+            rows = [session_id for session_id in sessions[name] if authority.persistence.sessions.get(session_id)]
+        files = [session_id for session_id in sessions[name] if (places[name] / "sessions" / f"{session_id}.jsonl").exists()]
+        return len(rows), len(files), sum(entry.session_id in sessions[name] for entry in store.list_sessions())
+    assert all(left(name) == (3, 3, 1) for name in sources), {name: left(name) for name in sources}
+
+    request, confirmed = transport._request, []
+
+    async def follow(method, path, **options):
+        answer = await request(method, path, **options)
+        confirmed.extend((options.get("json") or {}).get("forgotten", ()) if method == "PUT" else ())
+        return answer
+    transport._request = follow
+
+    async def forgotten(key, seconds=10):
+        async def there():
+            return key in confirmed
+        await until(there, seconds)
+
+    async def delete(channel):
+        assert (await owner.delete(f"/api/v1/channels/{channel}")).status_code == 204
+
+    # A temporary one, while something there is still being answered. It waits for the end.
+    authority = authority_for_home(runner, homes["temporary"])
+    lease = {"session_id": sessions["first"][-1], "holder": f"pid={os.getpid()}:teste"}
+    assert authority.persistence.coordination.try_acquire_turn_lease(**lease, ttl_seconds=60)
+    await delete(conversations[0]["id"])
+
+    async def tried():
+        return first.source.chat_id in transport.not_forgotten
+    await until(tried)
+    assert not confirmed and left("first")[0] >= 1
+    authority.persistence.coordination.release_turn_lease(**lease)
+    await forgotten(first.source.chat_id, 30)
+    assert left("first") == (0, 0, 0), left("first")
+    assert not (transport.not_forgotten or transport.forgetting)
+
+    # A channel, when it fails at first. It isn't tried all the time.
+    delete_sessions, tries = plugin.delete_sessions, []
+
+    def fail_twice(*arguments):
+        tries.append(arguments)
+        if len(tries) < 3:
+            raise OSError("The disk is full")
+        return delete_sessions(*arguments)
+    plugin.delete_sessions = fail_twice
+    await delete(channels[0])
+    await forgotten("receitas", 60)
+    assert len(tries) == 2 + len(runner.session_authorities), tries
+    assert left("recipes") == (0, 0, 0), left("recipes")
+    # However many times Lifeboard asks meanwhile.
+    tries.clear()
+    plugin.FORGET_AGAIN = 60
+    for _ in range(5):
+        await transport._take({"messages": [], "answers": [], "stops": [], "forgotten": ["nada"]}, None)
+        await asyncio.sleep(0.1)
+    assert len(tries) == 1 and "nada" in transport.not_forgotten, tries
+    transport.not_forgotten.clear()
+    plugin.FORGET_AGAIN, plugin.delete_sessions = 0.1, delete_sessions
+
+    # Nothing to delete is fine. And without a chat it never deletes anything.
+    await delete(channels[3])
+    await forgotten("temporary-0123456789ab")
+    try:
+        plugin.delete_sessions(authority.persistence, "")
+        raise AssertionError("It would delete all of them")
+    except ValueError:
+        pass
+    assert all(left(name) == (3, 3, 1) for name in ("second", "more", "elsewhere")), {name: left(name) for name in sources}
+
+    # Without its profile nobody can know that there is nothing left.
+    registry, runner.session_authorities = runner.session_authorities, None
+    try:
+        await transport._forget(second.source.chat_id)
+        raise AssertionError("It wasn't forgotten")
+    except plugin.NotForgotten:
+        pass
+    runner.session_authorities = registry
+    assert left("second") == (3, 3, 1)
+    transport._request = request
+
+
 async def main():
     discover_plugins()
     platform = load_gateway_config().platforms[Platform("lifeboard")]
@@ -1159,8 +1640,10 @@ async def main():
 
         await check_voices(transport, plugin, adapter, owner, channel["id"], feed, received, restart)
         await check_actions(transport, plugin, owner, channel["id"], feed, received, restart)
+        await check_captures(transport, plugin, owner, channel["id"], feed, received)
         assert not failures, failures
         await transport.disconnect()
+        await check_temporary(platform, plugin, owner, feed)
     print("adapter ok")
 
 

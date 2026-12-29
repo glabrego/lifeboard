@@ -16,6 +16,7 @@
   const shown = $derived(lifeboard.workouts.filter(({ workout }) => !chosen || workout.kind === chosen))
 </script>
 
+<a class="back" href="/">Início</a>
 <h1>Treinos</h1>
 
 {#if options.length > 1}
