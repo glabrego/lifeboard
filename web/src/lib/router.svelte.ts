@@ -50,6 +50,7 @@ class Router {
   #scroll = new Map<string, number>()
   #entry = ""
   #uncovered: (() => void) | undefined
+  #again: (() => void) | undefined
 
   // Identifies this visit to a screen, also after going back to it.
   get entry() { return this.#entry }
@@ -71,12 +72,19 @@ class Router {
 
   // The hash is an element to show in the new screen.
   go(path: string, hash = "") {
-    if (path === this.path) return scrollTo({ top: 0, behavior: "smooth" })
+    if (path === this.path) return this.#again ? this.#again() : scrollTo({ top: 0, behavior: "smooth" })
     this.#scroll.set(this.#entry, scrollY)
     this.#entry = this.#newEntry("pushState", path + hash)
     // An iPhone only opens the keyboard for a field focused while it handles
     // the tap, and an animated change happens after that.
     this.#show(path, () => this.reveal(hash), path !== "/busca")
+  }
+
+  // For a screen that chooses where it opens, because it doesn't start at the top. It
+  // says what to do when its own tab is tapped. Returns how to stop.
+  placesItself(again: () => void): () => void {
+    this.#again = again
+    return () => { this.#again = undefined }
   }
 
   // For what takes the whole screen for a moment, such as a photo: going back
@@ -106,7 +114,7 @@ class Router {
     element.classList.add("revealed")
   }
 
-  #top(top: number) { scrollTo({ top, behavior: "instant" }) }
+  #top(top: number) { if (!this.#again) scrollTo({ top, behavior: "instant" }) }
 
   #newEntry(method: "pushState" | "replaceState", path: string) {
     const entry = crypto.randomUUID()

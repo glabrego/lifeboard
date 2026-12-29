@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fullName } from "./lib/coffee"
   import { backupIsLate } from "./lib/backup"
-  import { calendar } from "./lib/calendar.svelte"
+  import { calendar } from "./lib/calendar-view"
   import { capture } from "./lib/capture.svelte"
   import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
@@ -59,6 +59,8 @@
   const beside = $derived(wide.current && talking)
   // A conversation takes the whole phone, and what is behind it can't be reached.
   const alone = $derived(beside || channel || route.screen === "new-conversation")
+  // The calendar puts them in its own places.
+  const dated = $derived(route.screen === "calendar" && lifeboard.copy && !lifeboard.left)
   // Coming back from an event finds the same day, and coming from anywhere else, today.
   $effect.pre(() => { if (route.screen !== "calendar" && route.screen !== "event") calendar.reset() })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
@@ -68,11 +70,14 @@
 
 <svelte:document onplaycapture={({ target }) => pauseOthers(target)} />
 
-{#snippet top()}
+{#snippet links()}
   {#if lifeboard.copy && !lifeboard.left && route.screen !== "search"}
     <a class="to-search" href="/aparelho" aria-label="Aparelho" aria-current={route.screen === "device" ? "page" : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg></a>
     <a class="to-search" href="/busca" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg></a>
   {/if}
+{/snippet}
+
+{#snippet notices()}
   {#if lifeboard.offline && lifeboard.copy}
     <p class="notice" role="status">Sem conexão com o Lifeboard. {age}.</p>
   {:else if lifeboard.copy?.failing}
@@ -82,12 +87,17 @@
   {/if}
 {/snippet}
 
+{#snippet top()}
+  {@render links()}
+  {@render notices()}
+{/snippet}
+
 {#snippet bottom()}
   {#if age}<footer>{age}{lifeboard.copy?.complete ? "" : ", cópia incompleta"}</footer>{/if}
 {/snippet}
 
 <main class={{ beside }}>
-  {#if !alone}{@render top()}{/if}
+  {#if !alone && !dated}{@render top()}{/if}
 
   {#if route.screen === "device"}
     <Device />
@@ -130,7 +140,7 @@
   {:else if route.screen === "tasks"}
     <Tasks />
   {:else if route.screen === "calendar"}
-    <Calendar />
+    <Calendar {links} {notices} {bottom} />
   {:else if route.screen === "coffees"}
     <Coffees />
   {:else if coffee}
@@ -146,7 +156,7 @@
     <p><a href="/">Ir para o início</a></p>
   {/if}
 
-  {#if !alone}{@render bottom()}{/if}
+  {#if !alone && !dated}{@render bottom()}{/if}
 </main>
 
 <nav aria-label="Principal">

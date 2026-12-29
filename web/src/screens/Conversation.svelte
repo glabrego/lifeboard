@@ -76,6 +76,8 @@
     view?.addEventListener("resize", fit)
     view?.addEventListener("scroll", fit)
     window.addEventListener("resize", fit)
+    // With the real font, what he wrote can need another line.
+    document.fonts.addEventListener("loadingdone", grow)
     // The form grows with the text and the files, and takes the place from the messages.
     const shape = new ResizeObserver(() => { if (atEnd) toEnd() })
     shape.observe(list)
@@ -85,6 +87,7 @@
       view?.removeEventListener("resize", fit)
       view?.removeEventListener("scroll", fit)
       window.removeEventListener("resize", fit)
+      document.fonts.removeEventListener("loadingdone", grow)
     }
   })
 

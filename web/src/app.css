@@ -220,36 +220,71 @@ h3 span { color: var(--graphite); font-weight: 400; }
 .google details { margin-top: .5rem; border-top: 1px solid var(--hair); }
 .google summary { padding: .8rem 0; font: .8125rem var(--mono); color: var(--graphite); cursor: pointer; }
 
-/* The month, with the color of each day stronger the more hours are taken. */
-.turn-month { display: flex; align-items: center; gap: .25rem; margin-bottom: .6rem; }
-.turn-month h2 { flex: 1; margin: 0; font: 500 1.0625rem var(--sans); }
-.turn-month .round { border-color: transparent; }
-.turn-month .round:last-child { margin-right: -.6rem; }
-.month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
-.month b { padding-bottom: .2rem; font: .75rem var(--mono); color: var(--graphite); text-align: center; }
-.month button {
-  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: start; height: 3.35rem; padding: .3rem .4rem;
+/* The month, with the color of each day stronger the more hours are taken, over the list of
+   days. It folds up to one week as the list goes up: see lib/calendar-scroll.svelte.ts. */
+.calendar { --row: 3.125rem; --gap: 4px; overflow-anchor: none; }
+.calendar > header { position: sticky; z-index: 1; top: 0; margin: calc(-1 * env(safe-area-inset-top)) -1rem 0; pointer-events: none; }
+/* Its box stays as high as the open month, and the list below has to get the taps. */
+.calendar > header > * { pointer-events: auto; }
+/* The sheet goes up behind it. */
+.calendar-top { position: relative; z-index: 1; padding: env(safe-area-inset-top) 1rem 0; background: var(--paper); }
+.calendar-top .notice { margin: 0 0 .6rem; }
+.turn-month { display: flex; align-items: center; height: 3.25rem; }
+.turn-month h2 { flex: 1; min-width: 0; margin: 0; font: inherit; }
+.turn-month h2 button { display: flex; align-items: baseline; gap: .35rem; max-width: 100%; min-height: 0; padding: .55rem 0; border: 0; border-radius: 6px; color: inherit; font: 400 1.8rem/1 var(--serif); letter-spacing: -.02em; white-space: nowrap; }
+.turn-month h2 button:disabled { opacity: 1; }
+.turn-month h2 button:disabled svg { display: none; }
+.turn-month small { letter-spacing: 0; }
+.turn-month h2 svg { flex: none; align-self: center; width: 1.2rem; height: 1.2rem; fill: none; stroke: var(--graphite); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; transition: rotate .2s; }
+.turn-month [aria-expanded="true"] svg { rotate: 180deg; }
+.turn-month .round { width: 2.4rem; border-color: transparent; }
+.turn-month > button:not(.round) { margin-left: .25rem; }
+.turn-month .to-search { order: 1; float: none; margin: 0 -.6rem 0 0; }
+/* On a phone the way to the settings is on the other screens. */
+.turn-month .to-search[href="/aparelho"] { display: none; }
+.weekdays, .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--gap); }
+.weekdays { height: 1.35rem; font: .75rem var(--mono); color: var(--graphite); text-align: center; }
+.weekdays b { font-weight: 400; }
+.sheet { position: relative; height: calc(6 * var(--row) + 2.35rem); overflow: clip; background: var(--paper); touch-action: none; user-select: none; -webkit-user-select: none; will-change: transform; }
+/* The end of the sheet, and what to pull it by. */
+.sheet::before { content: ""; position: absolute; z-index: 1; inset: auto 0 0; height: 1px; background: var(--hair); }
+.sheet::after { content: ""; position: absolute; z-index: 1; bottom: 4px; left: calc(50% - 1rem); width: 2rem; height: 3px; border-radius: 2px; background: var(--soft); }
+.weeks { padding-inline: 1rem; will-change: transform; }
+.weeks.slides { transition: transform .22s cubic-bezier(.3, .8, .3, 1); }
+/* The mark of the chosen day goes 3 px out of it, and has to fit here. */
+.week { height: var(--row); padding-block: 4px; }
+.week button {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: start; min-height: 0; padding: .25rem .4rem .3rem;
   border: 1px solid transparent; border-radius: 9px; background: color-mix(in srgb, var(--signal) var(--heat), var(--paper)); color: var(--ink); font: .875rem/1.2 var(--mono);
+  touch-action: none; transition: opacity .15s;
 }
-.month small { color: inherit; font-size: .6875rem; line-height: 1; }
-.month [data-level="0"] { --heat: 0%; border-color: var(--hair); }
+.week small { color: inherit; font-size: .6875rem; line-height: 1; }
+.week [data-level="0"] { --heat: 0%; border-color: var(--hair); }
 [data-level="1"] { --heat: 14%; }
 [data-level="2"] { --heat: 32%; }
 [data-level="3"] { --heat: 56%; }
 [data-level="4"] { --heat: 88%; }
-.month [data-level="4"] { color: var(--paper); }
-.month .other { opacity: .45; }
-.month button:disabled { background: none; border-color: transparent; }
-.month [aria-current] span { text-decoration: underline 2px; text-underline-offset: .2em; }
-.month [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
-.month button:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; }
-.month .whole::after { content: ""; position: absolute; top: .5rem; right: .45rem; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.heat { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .35rem; margin: .8rem 0 1.4rem; font: .75rem var(--mono); color: var(--graphite); }
+.week [data-level="4"] { color: var(--paper); }
+.week .other { opacity: .45; }
+.week [aria-current] span { text-decoration: underline 2px; text-underline-offset: .2em; }
+.week [aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.week button:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.week .whole::after { content: ""; position: absolute; top: .45rem; right: .45rem; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.legend { position: absolute; inset: auto 0 0; height: 2.35rem; padding: .1rem 1rem .8rem; background: var(--paper); will-change: transform; }
+.heat { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .35rem; font: .75rem var(--mono); color: var(--graphite); }
 .heat i { width: 1rem; height: 1rem; border-radius: 4px; background: color-mix(in srgb, var(--signal) var(--heat), var(--paper)); }
 .heat [data-level="0"] { --heat: 0%; border: 1px solid var(--soft); }
 .heat .whole { margin-left: auto; }
 .heat .whole::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 .4rem .1rem 0; border-radius: 50%; background: var(--ink); }
-.taken { margin: -.4rem 0 .5rem; color: var(--graphite); font-size: .9375rem; }
+.agenda section { padding: .9rem 0 .7rem; border-top: 0; border-bottom: 1px solid var(--hair); contain: layout style; }
+.agenda h3 { margin: 0; }
+.agenda h3 span { flex: none; }
+.agenda .events { margin-top: .3rem; }
+.agenda .events a { scroll-margin: 12rem 0 7rem; }
+.agenda .free { padding-block: .7rem; }
+.agenda .free h3 { color: var(--graphite); font-weight: 400; }
+.agenda .now h3 { color: var(--signal); }
+.end p { padding: 1.5rem 0; color: var(--graphite); font-size: .9375rem; }
 
 .fields { display: grid; gap: 1rem; max-width: 26rem; margin: 1rem 0 1.75rem; }
 .fields label { display: grid; gap: .35rem; font-size: .9375rem; }
@@ -459,9 +494,9 @@ a.file:active { opacity: .55; }
 /* The list in two groups, with the menu and the dialogs of a conversation. */
 .group { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 2.75rem; }
 .group h2 { margin: 0; }
-.group button, .turn-month button:not(.round) { position: relative; min-height: 2.1rem; padding: .2rem .8rem; font: .8125rem var(--mono); }
+.group button, .turn-month > button:not(.round) { position: relative; min-height: 2.1rem; padding: .2rem .8rem; font: .8125rem var(--mono); }
 /* As high as a finger needs. */
-.group button::after, .turn-month button:not(.round)::after { content: ""; position: absolute; inset: -.4rem 0; }
+.group button::after, .turn-month > button:not(.round)::after { content: ""; position: absolute; inset: -.4rem 0; }
 .channels + .group, p + .group { margin-top: 1.6rem; }
 .group + .about { margin: 0 0 .6rem; font-size: .875rem; }
 .channels { margin-bottom: 1rem; }
@@ -562,7 +597,10 @@ html:has(.capturing[open]) { overflow: hidden; }
 /* Above the tabs, or above the field of an open conversation, wherever they are. */
 nav { anchor-name: --tabs; }
 .conversation form { anchor-name: --writing; }
-.toasts { position: fixed; z-index: 2; inset: auto 1rem 5.75rem; bottom: calc(anchor(--writing top, anchor(--tabs top)) + .75rem); display: grid; gap: .5rem; max-width: 30rem; margin: 0 auto; pointer-events: none; view-transition-name: toasts; }
+.toasts { position: fixed; z-index: 2; inset: auto 1rem 5.75rem; display: grid; gap: .5rem; max-width: 30rem; margin: 0 auto; pointer-events: none; view-transition-name: toasts; }
+/* Only with something in it: WebKit looks for the anchors again at every change of the page,
+   also while a list is scrolling. */
+.toasts.showing { bottom: calc(anchor(--writing top, anchor(--tabs top)) + .75rem); }
 .toast { display: flex; align-items: center; gap: .75rem; padding: .3rem .25rem .3rem .9rem; border-radius: 14px; background: var(--ink); color: var(--paper); pointer-events: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; transition: translate .2s, opacity .2s; animation: .24s cubic-bezier(.3, .8, .3, 1) rise; }
 .toast.moving { transition: none; }
 .toast svg { flex: none; width: 1.4rem; height: 1.4rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -575,7 +613,7 @@ nav { anchor-name: --tabs; }
 .toast .round { border: 0; margin-left: -.5rem; opacity: .75; }
 .toast .round svg { width: 1.2rem; height: 1.2rem; }
 @media (min-width: 744px) {
-  .toasts { left: anchor(--writing left, calc(var(--bar, 5.25rem) + 2rem)); right: anchor(--writing right, 1rem); bottom: calc(anchor(--writing top, env(safe-area-inset-bottom)) + .75rem); }
+  .toasts.showing { left: anchor(--writing left, calc(var(--bar, 5.25rem) + 2rem)); right: anchor(--writing right, 1rem); bottom: calc(anchor(--writing top, env(safe-area-inset-bottom)) + .75rem); }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .toast i { animation: none; transition: none; } }
 
@@ -596,7 +634,7 @@ nav { anchor-name: --tabs; }
   nav button { order: -1; margin-bottom: .6rem; }
   nav button svg { width: 3rem; height: 3rem; margin: 0; padding: .7rem; }
 
-  .month button { height: 4.2rem; }
+  .turn-month .to-search[href="/aparelho"] { display: grid; }
 
   /* Each one scrolls by itself, and the page doesn't. */
   main.beside { max-width: none; margin-left: var(--list); }
@@ -625,13 +663,22 @@ nav { anchor-name: --tabs; }
   .notice ~ .home > :first-child { margin-top: 0; }
   .home > :last-child > section:first-child { border-top: 0; }
 
-  /* The day beside its month. */
+  /* The days beside the month, which stays whole. */
   main:has(> .calendar) { max-width: 72rem; }
-  .calendar { clear: both; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 3rem; }
-  .calendar > section { padding-top: .75rem; border-top: 0; }
-  .month { gap: 6px; }
-  .month button { height: 5.1rem; padding: .5rem .6rem; font-size: 1rem; }
-  .month small { font-size: .8125rem; }
+  .calendar { --row: 5.1rem; --gap: 6px; display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 3rem; }
+  .calendar > header { align-self: start; }
+  .calendar-top { padding-top: calc(env(safe-area-inset-top) + 1rem); }
+  .sheet::before, .sheet::after { display: none; }
+  .week button { padding: .5rem .6rem; font-size: 1rem; }
+  .week small { font-size: .8125rem; }
+  .legend { padding-top: .5rem; }
+  .agenda { padding-top: 1.5rem; }
+}
+/* A phone on its side, where the open month has to leave the way to close it in sight. */
+@media (max-height: 30rem) {
+  .calendar { --row: 2.4rem; }
+  .week button { flex-direction: row; align-items: center; }
+  .week .whole::after { top: calc(50% - 3px); right: 50%; }
 }
 /* Lying down there is little height, and with the keyboard almost none. */
 @media (min-width: 744px) and (max-height: 30rem) {

@@ -27,12 +27,14 @@ export function dayAndDate(iso: string): string {
 export const dayAndYear = (iso: string, today: string) =>
   dayAndDate(iso) + (iso.slice(0, 4) === today.slice(0, 4) ? "" : `/${iso.slice(0, 4)}`)
 
+// Kept, because the calendar writes hundreds of dates at once and making one is slow. In
+// UTC, or they would stay in the time zone that the device had when they were made.
+const longDate = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+const longDateAndYear = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
+
 // Says the year only when it isn't the current one.
 export function heading(iso: string, today = iso): string {
-  const [ year, month, day ] = iso.split("-").map(Number) as [ number, number, number ]
-  const text = new Date(year, month - 1, day).toLocaleDateString("pt-BR", {
-    weekday: "long", day: "numeric", month: "long", year: iso.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric"
-  })
+  const text = (iso.slice(0, 4) === today.slice(0, 4) ? longDate : longDateAndYear).format(new Date(`${iso}T00:00Z`))
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
