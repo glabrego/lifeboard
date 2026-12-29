@@ -237,6 +237,34 @@ for (const type of [ chromium, webkit ]) {
     }
   })
 
+  // A busy phone tells late that a thrown list is still moving, and nothing may stop it.
+  test(`lets the list go on when the page is busy in ${type.name()}`, { timeout: 90000 }, async () => {
+    const browser = await type.launch()
+    try {
+      const { page, errors } = await open(browser, [ 390, 844 ])
+      await page.evaluate(() => {
+        const real = window.scrollTo
+        window.scrollTo = (...where) => { if (window.moving) window.stopped += 1; real.apply(window, where) }
+        addEventListener("scroll", () => { const until = performance.now() + (window.moving ? 220 : 0); while (performance.now() < until); }, { passive: true })
+        addEventListener("scrollend", () => { window.moving = false })
+      })
+      for (let i = 0; i < 3; i += 1) {
+        await page.getByRole("button", { name: "Hoje" }).click()
+        await rested(page)
+        // By itself, as after the finger leaves.
+        await page.evaluate(() => { window.stopped = 0; window.moving = true; scrollBy({ top: 700, behavior: "smooth" }) })
+        await eventually(() => page.evaluate(() => !window.moving))
+        assert.equal(await page.evaluate(() => window.stopped), 0)
+        await rested(page)
+        const seen = await check(page, "moved while busy")
+        assert.ok(seen.folded && seen.marked > 360, JSON.stringify(seen))
+      }
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+    }
+  })
+
   test(`takes the place it has in ${type.name()}`, { timeout: 90000 }, async () => {
     const browser = await type.launch()
     try {
@@ -276,55 +304,36 @@ for (const type of [ chromium, webkit ]) {
   })
 }
 
-// A busy phone tells about the movement late. The list hasn't stopped, and nothing may stop it.
-test("lets a thrown list go on when the page is busy", { timeout: 90000 }, async () => {
-  const browser = await chromium.launch()
-  try {
-    const { page, errors } = await open(browser, [ 390, 844 ], { hasTouch: true, isMobile: true })
-    await page.evaluate(() => {
-      window.stopped = 0
-      const real = window.scrollTo
-      window.scrollTo = (...where) => { if (window.thrown) window.stopped += 1; real.apply(window, where) }
-      addEventListener("scroll", () => { const until = performance.now() + (window.thrown ? 220 : 0); while (performance.now() < until); }, { passive: true })
-      addEventListener("scrollend", () => { window.thrown = false })
-    })
-    const devtools = await page.context().newCDPSession(page)
-    for (let i = 0; i < 3; i += 1) {
-      await page.getByRole("button", { name: "Hoje" }).click()
-      await rested(page)
-      await page.evaluate(() => { window.thrown = true })
-      await devtools.send("Input.synthesizeScrollGesture", { x: 190, y: 700, xDistance: 0, yDistance: -60, speed: 2500, preventFling: false, gestureSourceType: "touch" })
-      await eventually(() => page.evaluate(() => !window.thrown))
-      await page.waitForTimeout(1000)
-      assert.equal(await page.evaluate(() => window.stopped), 0)
-      const { folded, height } = await check(page, "thrown while busy")
-      assert.ok(folded || height > 300, `never half folded: ${height}`)
-    }
-    assert.deepEqual(errors, [])
-  } finally {
-    await browser.close()
+// A finger that touches, moves and leaves without stopping, which throws the list. The
+// gesture that Chromium makes up by itself doesn't reach the page on Linux.
+const swipe = async (page, y, byX, byY, time) => {
+  const devtools = await page.context().newCDPSession(page)
+  const touch = (type, ...touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints })
+  const steps = Math.max(4, Math.round(time / 16))
+  await touch("touchStart", { x: 190, y })
+  for (let i = 1; i <= steps; i += 1) {
+    await touch("touchMove", { x: 190 + byX * i / steps, y: y + byY * i / steps })
+    await page.waitForTimeout(16)
   }
-})
+  await touch("touchEnd")
+  await devtools.detach()
+}
 
-// Only Chromium can make up a finger, with what the list still moves after it.
+// Only Chromium can make up a finger.
 test("follows the finger", { timeout: 60000 }, async () => {
   const browser = await chromium.launch()
   try {
     const { page } = await open(browser, [ 390, 844 ], { hasTouch: true, isMobile: true })
-    const devtools = await page.context().newCDPSession(page)
-    const swipe = async (y, xDistance, yDistance, speed) => {
-      await devtools.send("Input.synthesizeScrollGesture", { x: 190, y, xDistance, yDistance, speed, preventFling: false, gestureSourceType: "touch" })
-      await page.waitForTimeout(1500)
-    }
-    await swipe(700, 0, -500, 2500)
+    const throwIt = async (...how) => { await swipe(page, ...how); await page.waitForTimeout(2500) }
+    await throwIt(700, 0, -500, 200)
     const week = await check(page, "thrown")
     assert.ok(week.folded && week.marked > 360, JSON.stringify(week))
-    await swipe(300, 0, 300, 2500)
+    await throwIt(300, 0, 300, 120)
     assert.ok((await check(page, "back")).folded)
     const { marked } = await look(page)
-    await swipe(100, 0, 260, 700)
+    await throwIt(100, 0, 260, 370)
     assert.deepEqual([ (await check(page, "opened")).folded, (await look(page)).marked ], [ false, marked ])
-    await swipe(330, 0, -240, 700)
+    await throwIt(330, 0, -240, 340)
     assert.deepEqual([ (await check(page, "closed")).folded, (await look(page)).marked ], [ true, marked ])
     const day = page.locator(".week:not([inert]) button").last()
     const label = await day.getAttribute("aria-label")
