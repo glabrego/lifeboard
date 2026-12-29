@@ -276,6 +276,36 @@ for (const type of [ chromium, webkit ]) {
   })
 }
 
+// A busy phone tells about the movement late. The list hasn't stopped, and nothing may stop it.
+test("lets a thrown list go on when the page is busy", { timeout: 90000 }, async () => {
+  const browser = await chromium.launch()
+  try {
+    const { page, errors } = await open(browser, [ 390, 844 ], { hasTouch: true, isMobile: true })
+    await page.evaluate(() => {
+      window.stopped = 0
+      const real = window.scrollTo
+      window.scrollTo = (...where) => { if (window.thrown) window.stopped += 1; real.apply(window, where) }
+      addEventListener("scroll", () => { const until = performance.now() + (window.thrown ? 220 : 0); while (performance.now() < until); }, { passive: true })
+      addEventListener("scrollend", () => { window.thrown = false })
+    })
+    const devtools = await page.context().newCDPSession(page)
+    for (let i = 0; i < 3; i += 1) {
+      await page.getByRole("button", { name: "Hoje" }).click()
+      await rested(page)
+      await page.evaluate(() => { window.thrown = true })
+      await devtools.send("Input.synthesizeScrollGesture", { x: 190, y: 700, xDistance: 0, yDistance: -60, speed: 2500, preventFling: false, gestureSourceType: "touch" })
+      await eventually(() => page.evaluate(() => !window.thrown))
+      await page.waitForTimeout(1000)
+      assert.equal(await page.evaluate(() => window.stopped), 0)
+      const { folded, height } = await check(page, "thrown while busy")
+      assert.ok(folded || height > 300, `never half folded: ${height}`)
+    }
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})
+
 // Only Chromium can make up a finger, with what the list still moves after it.
 test("follows the finger", { timeout: 60000 }, async () => {
   const browser = await chromium.launch()
@@ -288,7 +318,7 @@ test("follows the finger", { timeout: 60000 }, async () => {
     }
     await swipe(700, 0, -500, 2500)
     const week = await check(page, "thrown")
-    assert.ok(week.folded && week.marked > 360)
+    assert.ok(week.folded && week.marked > 360, JSON.stringify(week))
     await swipe(300, 0, 300, 2500)
     assert.ok((await check(page, "back")).folded)
     const { marked } = await look(page)

@@ -18,6 +18,9 @@ export interface Parts {
   end: HTMLElement // After the last day.
 }
 
+// A busy phone can take this long to tell that the list is still moving.
+const LATE = 600
+const tellsTheEnd = "onscrollend" in window
 const NEAR = 10 // Days that are gone through, and not jumped over.
 const still = matchMedia("(prefers-reduced-motion: reduce)")
 const between = (low: number, value: number, high: number) => Math.min(high, Math.max(low, value))
@@ -46,6 +49,7 @@ export class CalendarScroll {
   #locked = false // What moves the page isn't him.
   #touching = false
   #moved = 0
+  #moving = false // By his finger or by itself, until the browser says that it ended.
   #folding = 0
   #arriving: ReturnType<typeof setTimeout> | undefined
   #resting: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +64,7 @@ export class CalendarScroll {
 
   get folded() { return this.closed > this.range / 2 }
   get moving() {
-    return this.#touching || this.#locked || Boolean(this.#drag) || performance.now() - this.#moved < 200 || (this.closed > 0 && this.closed < this.range)
+    return this.#touching || this.#locked || Boolean(this.#drag) || performance.now() - this.#moved < (this.#moving ? LATE : 200) || (this.closed > 0 && this.closed < this.range)
   }
 
   // Returns how to stop.
@@ -71,6 +75,7 @@ export class CalendarScroll {
     const stop = new AbortController()
     const on = { signal: stop.signal, passive: true }
     addEventListener("scroll", () => this.#scrolled(), on)
+    addEventListener("scrollend", () => { this.#moving = false; this.#rest() }, on)
     addEventListener("wheel", () => this.#release(), on)
     addEventListener("touchstart", ({ target }) => {
       this.#touching = true
@@ -238,6 +243,7 @@ export class CalendarScroll {
 
   #scrolled() {
     this.#moved = performance.now()
+    this.#moving = tellsTheEnd
     if (this.#locked) { this.#y = scrollY; return }
     // Where it was put, rounded by the browser. Counting it would add up, a little each time.
     if (scrollY === this.#y) return
@@ -258,12 +264,12 @@ export class CalendarScroll {
     this.#rest()
   }
 
-  // Never half folded.
+  // Never half folded. Only once the list stopped, because folding would stop it.
   #rest() {
     clearTimeout(this.#resting)
     this.#resting = setTimeout(() => {
       if (!this.#touching && !this.#locked && !this.#drag && this.closed > 0 && this.closed < this.range) this.fold(this.closed > this.range * .35, 180)
-    }, 140)
+    }, this.#moving ? LATE : 140)
   }
 
   #release() { if (this.#locked) { this.#halt(); this.#locked = false } }
