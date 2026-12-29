@@ -36,6 +36,12 @@ export function heading(iso: string, today = iso): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+// "2030-12" and 1 as "2031-01".
+export function monthsAfter(month: string, months: number): string {
+  const [ year, number ] = month.split("-").map(Number) as [ number, number ]
+  return isoDate(new Date(year, number - 1 + months)).slice(0, 7)
+}
+
 // "2030-01" as "Janeiro de 2030".
 export function monthName(month: string): string {
   const [ year, number ] = month.split("-").map(Number) as [ number, number ]

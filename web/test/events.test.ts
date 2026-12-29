@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, test } from "vitest"
 import type { Calendar, CalendarEvent, EventEdit } from "../src/lib/db"
-import { changesTo, eventsOn, fieldsOf, nextDays, period, rebase, startAt, timeOn, withEdits } from "../src/lib/events"
+import { changesTo, eventsOn, fieldsOf, period, rebase, startAt, timeOn, withEdits } from "../src/lib/events"
 
 const TODAY = "2030-01-10" // A Thursday.
 const zone = process.env.TZ
 beforeEach(() => { process.env.TZ = "America/Sao_Paulo" })
 afterEach(() => { process.env.TZ = zone })
 
-const calendars: Calendar[] = [ { id: 1, name: "Pessoal", kind: "details" }, { id: 2, name: "Trabalho", kind: "busy" } ]
+const calendars: Calendar[] = [ { id: 1, name: "Pessoal", kind: "details", counts: true }, { id: 2, name: "Trabalho", kind: "busy", counts: true } ]
 let id = 0
 const event = (starts_at: string, ends_at: string, rest: Partial<CalendarEvent> = {}): CalendarEvent => ({
   id: id += 1, calendar_id: 1, external_id: `event${id}`, series_id: `series${id}`, title: `Event ${id}`, location: null, starts_at, ends_at,
@@ -46,7 +46,8 @@ test("lists a day with whole days first, then by time, including what comes from
   expect(today.map((one) => [ one.title, timeOn(one, TODAY) ])).toEqual([
     [ "trip", "dia todo" ], [ "through", "dia todo" ], [ "party", "até 01:00" ], [ "early", "09:00" ], [ "late", "14:00" ]
   ])
-  expect(nextDays(all, TODAY, 7).map(({ date, events }) => [ date, titles(events) ])).toEqual([ [ "2030-01-11", [ "trip", "through" ] ] ])
+  expect(titles(eventsOn(all, "2030-01-11"))).toEqual([ "trip", "through" ])
+  expect(eventsOn(all, "2030-01-12")).toEqual([])
 })
 
 test("whole days don't move with the time zone, and times do", () => {
@@ -94,4 +95,9 @@ test("moving the start moves the end, also when the clocks change", () => {
 test("follows what changed in Google, except where he wrote", () => {
   const before = { title: "A", location: "X", starts: "1", ends: "2" }
   expect(rebase({ ...before, title: "Mine" }, before, { title: "B", location: "Y", starts: "3", ends: "4" })).toEqual({ title: "Mine", location: "Y", starts: "3", ends: "4" })
+})
+
+test("two whole days with times are whole on both", () => {
+  const [ away ] = withEdits([ event("2030-01-10T03:00:00Z", "2030-01-12T03:00:00Z") ], calendars, [])
+  expect([ "2030-01-10", "2030-01-11" ].map((date) => timeOn(away!, date))).toEqual([ "dia todo", "dia todo" ])
 })

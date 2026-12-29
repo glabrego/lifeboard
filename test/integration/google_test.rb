@@ -153,6 +153,10 @@ class GoogleTest < ActionDispatch::IntegrationTest
     patch "/api/v1/calendars/#{work.id}", params: { name: " " }, headers: OWNER, as: :json
     assert_response :unprocessable_content
 
+    assert_changes(-> { work.counts }, from: true, to: false) { patch "/api/v1/calendars/#{work.id}", params: { counts: false }, headers: OWNER, as: :json }
+    assert_equal false, response.parsed_body["counts"]
+    assert_equal 1, work.events.count
+
     patch "/api/v1/calendars/#{work.id}", params: { followed: false }, headers: OWNER, as: :json
     assert_empty work.events
     perform_enqueued_jobs { patch "/api/v1/calendars/#{work.id}", params: { followed: true }, headers: OWNER, as: :json }

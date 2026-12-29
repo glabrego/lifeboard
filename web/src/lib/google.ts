@@ -8,7 +8,7 @@ export interface GoogleSettings {
   read_at: string | null
   problem: string | null
   reading: boolean
-  calendars: { id: number, name: string, kind: "details" | "busy", followed: boolean }[]
+  calendars: { id: number, name: string, kind: "details" | "busy", followed: boolean, counts: boolean }[]
 }
 
 // The codes of Google::Error, in words.

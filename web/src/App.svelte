@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fullName } from "./lib/coffee"
   import { backupIsLate } from "./lib/backup"
+  import { calendar } from "./lib/calendar.svelte"
   import { capture } from "./lib/capture.svelte"
   import { dateTime, heading } from "./lib/dates"
   import { lifeboard } from "./lib/lifeboard.svelte"
@@ -10,6 +11,7 @@
   import Capture from "./parts/Capture.svelte"
   import DayLog from "./parts/DayLog.svelte"
   import Gone from "./parts/Gone.svelte"
+  import Calendar from "./screens/Calendar.svelte"
   import Coffee from "./screens/Coffee.svelte"
   import Coffees from "./screens/Coffees.svelte"
   import Conversation from "./screens/Conversation.svelte"
@@ -26,6 +28,7 @@
   const tabs = [
     { path: "/", name: "Início", icon: "M4 11 12 4l8 7v9h-5v-6H9v6H4z" },
     { path: "/tarefas", name: "Tarefas", icon: "M4 6l1.5 1.5L8 5M4 12.5 5.5 14 8 11.5M4 19l1.5 1.5L8 18M11.5 6.5H20M11.5 13H20M11.5 19.5H20" },
+    { path: "/calendario", name: "Calendário", icon: "M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4" },
     { path: "/conversas", name: "Conversas", icon: "M4 5h16v11H10l-4 4v-4H4z" }
   ]
 
@@ -35,7 +38,7 @@
   function current(path: string) {
     if (router.path === path) return "page"
     if (path === "/" && [ "day", "coffees", "coffee", "workouts", "workout" ].includes(route.screen)) return "true"
-    if (path === "/tarefas" && route.screen === "event") return "true"
+    if (path === "/calendario" && route.screen === "event") return "true"
     return path !== "/" && router.path.startsWith(`${path}/`) ? "true" : undefined
   }
 
@@ -49,13 +52,15 @@
     if (event) return event.title
     if (channel) return channel.name
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", search: "Busca", device: "Aparelho", conversations: "Conversas", "new-conversation": "Nova conversa", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", calendar: "Calendário", search: "Busca", device: "Aparelho", conversations: "Conversas", "new-conversation": "Nova conversa", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
   })
   const talking = $derived(lifeboard.copy && !lifeboard.left && [ "conversations", "conversation", "new-conversation" ].includes(route.screen))
   // The list on the left, and the open conversation on the right.
   const beside = $derived(wide.current && talking)
   // A conversation takes the whole phone, and what is behind it can't be reached.
   const alone = $derived(beside || channel || route.screen === "new-conversation")
+  // Coming back from an event finds the same day, and coming from anywhere else, today.
+  $effect.pre(() => { if (route.screen !== "calendar" && route.screen !== "event") calendar.reset() })
   const age = $derived(lifeboard.copy?.readAt ? `Dados de ${dateTime(lifeboard.copy.readAt)}` : "")
 </script>
 
@@ -124,6 +129,8 @@
     <Search />
   {:else if route.screen === "tasks"}
     <Tasks />
+  {:else if route.screen === "calendar"}
+    <Calendar />
   {:else if route.screen === "coffees"}
     <Coffees />
   {:else if coffee}

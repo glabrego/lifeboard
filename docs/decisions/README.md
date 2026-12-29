@@ -38,3 +38,4 @@ for how these records work.
 | [0031](0031-larger-screens.md) | Use the width of larger screens, and change the tabs | Accepted |
 | [0032](0032-quick-capture.md) | Capture from any screen, and let the assistant make the task or the event | Accepted |
 | [0033](0033-what-the-assistant-is-doing.md) | Say what the assistant is doing with changing phrases | Accepted |
+| [0034](0034-calendar.md) | Give the calendar its own tab, with how busy each day is | Accepted |

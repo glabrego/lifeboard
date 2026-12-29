@@ -161,7 +161,7 @@ for (const browserType of [ chromium, webkit ]) {
       await eventually(() => map.evaluate((image) => image.complete && image.naturalWidth === 960))
       const [ light, dark ] = await map.evaluate((image) => [ image.src, image.currentSrc ])
       assert.notEqual(light, dark)
-      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/tarefas", "Tarefas" ], [ "/treinos", "Treinos" ], [ workout, "Caminhada de quinta" ], [ "/aparelho", "Este aparelho" ] ]) {
+      for (const [ path, title ] of [ [ "/cafes", "Cafés" ], [ coffee, "Café Imaginário" ], [ "/tarefas", "Tarefas" ], [ "/calendario", "Calendário" ], [ "/treinos", "Treinos" ], [ workout, "Caminhada de quinta" ], [ "/aparelho", "Este aparelho" ] ]) {
         await other.goto(URL + path)
         await other.getByRole("heading", { name: title, exact: true }).waitFor()
         await other.locator(".notice", { hasText: "Sem conexão" }).waitFor()

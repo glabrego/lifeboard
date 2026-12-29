@@ -15,7 +15,7 @@ class Calendar < ApplicationRecord
   scope :followed, -> { where(followed: true) }
 
   # Makes the calendars match the list from Google. Only new ones get a name and
-  # are chosen for him, because he can change both. One that is missing from the
+  # are chosen for him, because he can change it all. One that is missing from the
   # list stays, until he stops following it.
   def self.replace_list(items)
     transaction do
@@ -24,7 +24,8 @@ class Calendar < ApplicationRecord
         calendar.kind = item["accessRole"] == "freeBusyReader" ? "busy" : "details"
         if calendar.new_record?
           calendar.name = item["primary"] ? "Pessoal" : item["summaryOverride"] || item["summary"] || calendar.external_id
-          calendar.followed = item["primary"] || calendar.busy?
+          # The others are usually about something else, such as holidays or races.
+          calendar.followed = calendar.counts = item["primary"] || calendar.busy?
         end
         calendar.sync_token = nil if calendar.kind_changed?
         calendar.save!
@@ -43,5 +44,5 @@ class Calendar < ApplicationRecord
   # change for them.
   def keep_place(sync_token, **attributes) = update_columns(sync_token:, **attributes)
 
-  def to_device = { id:, name:, kind: }
+  def to_device = { id:, name:, kind:, counts: }
 end

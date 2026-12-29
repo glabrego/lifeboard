@@ -41,7 +41,7 @@ before(async () => {
       say.(plants, "assistant", "Resposta #{i}: **de manhã cedo**, antes do sol. " + "As folhas não queimam, e a terra guarda a água por mais tempo. " * 3)
     end
     18.times { |i| say.(Channel.add("lista-#{i}", "Lista #{i}"), "assistant", "Um assunto inventado, com uma frase que não cabe na linha.") }
-    calendar = Calendar.create!(external_id: "made-up", name: "Pessoal", kind: "details", followed: true)
+    calendar = Calendar.create!(external_id: "made-up", name: "Pessoal", kind: "details", followed: true, counts: true)
     calendar.events.create!(external_id: "one", series_id: "one", title: "Oficina de cerâmica", location: "Rua Dois, 2", starts_at: Time.current, ends_at: 1.hour.from_now)
   `)
 })
@@ -89,12 +89,12 @@ for (const type of [ chromium, webkit ]) {
         const coffee = await page.locator(".rows a").first().getAttribute("href")
         await page.goto(`${URL}/treinos`)
         const workout = await page.locator(".rows a").first().getAttribute("href")
-        await page.goto(`${URL}/tarefas`)
+        await page.goto(`${URL}/calendario`)
         const event = await page.locator(".events a").first().getAttribute("href")
         await page.goto(`${URL}/conversas`)
         const talk = await page.getByRole("link", { name: /Horta/ }).getAttribute("href")
 
-        const screens = { inicio: "/", dia: `/dias/${isoYesterday}`, tarefas: "/tarefas", compromisso: event, cafes: "/cafes", cafe: coffee, treinos: "/treinos", treino: workout, busca: "/busca", aparelho: "/aparelho", conversas: "/conversas", conversa: talk, nova: "/conversas/nova", apagada: "/conversas/99999", nada: "/nada" }
+        const screens = { inicio: "/", dia: `/dias/${isoYesterday}`, tarefas: "/tarefas", calendario: "/calendario", compromisso: event, cafes: "/cafes", cafe: coffee, treinos: "/treinos", treino: workout, busca: "/busca", aparelho: "/aparelho", conversas: "/conversas", conversa: talk, nova: "/conversas/nova", apagada: "/conversas/99999", nada: "/nada" }
         for (const [ name, address ] of Object.entries(screens)) {
           const where = `${address} at ${width}x${height}`
           await page.goto(URL + address)
@@ -104,7 +104,7 @@ for (const type of [ chromium, webkit ]) {
 
           // The bar is whole, whatever the height, and nothing is under it.
           const bar = await box(nav)
-          assert.deepEqual((await nav.locator("a, button").allInnerTexts()).map((text) => text.trim()), [ "Início", "Tarefas", "Conversas", "Capturar" ], where)
+          assert.deepEqual((await nav.locator("a, button").allInnerTexts()).map((text) => text.trim()), [ "Início", "Tarefas", "Calendário", "Conversas", "Capturar" ], where)
           for (const item of await nav.locator("a, button").all()) {
             const { top, bottom, width, height } = await box(item)
             assert.ok(top >= bar.top && bottom <= bar.bottom && width >= 44 && height >= 44, `${where}: ${top} ${bottom} ${width}x${height}`)
@@ -397,7 +397,7 @@ for (const type of [ chromium, webkit ]) {
       if (type !== chromium) return
       await page.evaluate(() => { window.keyboardAt = undefined })
       await (await page.context().newCDPSession(page)).send("Emulation.setSafeAreaInsetsOverride", { insets: { left: 47, right: 47, bottom: 21 } })
-      for (const address of [ "/", "/tarefas", path(page) ]) {
+      for (const address of [ "/", "/tarefas", "/calendario", path(page) ]) {
         await page.goto(URL + address)
         await page.locator("main h1").last().waitFor()
         await page.waitForTimeout(200)

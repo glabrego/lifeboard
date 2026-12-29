@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -74,6 +74,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_010000) do
     t.datetime "read_in_full_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "counts", default: false, null: false
     t.index ["external_id"], name: "index_calendars_on_external_id", unique: true
   end
 

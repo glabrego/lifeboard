@@ -112,7 +112,7 @@ test("counts each type", () => {
 })
 
 test("searches events, and a series only once", () => {
-  const calendars: Calendar[] = [ { id: 1, name: "Pessoal", kind: "details" }, { id: 2, name: "Oficina", kind: "busy" } ]
+  const calendars: Calendar[] = [ { id: 1, name: "Pessoal", kind: "details", counts: true }, { id: 2, name: "Oficina", kind: "busy", counts: true } ]
   const event = (id: number, calendar_id: number, series_id: string, date: string, title: string | null = null) => ({
     id, calendar_id, series_id, external_id: series_id === "one" ? "one" : `${series_id}_${date.replaceAll("-", "")}T120000Z`,
     title, location: title && "Rua Um, 1", starts_at: `${date}T12:00:00Z`, ends_at: `${date}T13:00:00Z`, all_day: false

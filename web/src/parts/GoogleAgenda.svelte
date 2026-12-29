@@ -99,6 +99,9 @@
                 <label class="choice"><input type="checkbox" aria-label="Acompanhar {calendar.name}" checked={calendar.followed} disabled={working} onchange={({ currentTarget }) => change("PATCH", `/api/v1/calendars/${calendar.id}`, { followed: currentTarget.checked })}></label>
                 <input type="text" aria-label="Nome da agenda {calendar.name}" value={calendar.name} required onchange={({ currentTarget }) => { if (currentTarget.reportValidity()) change("PATCH", `/api/v1/calendars/${calendar.id}`, { name: currentTarget.value }) }}>
                 <small>{calendar.kind === "busy" ? "Mostra só os horários ocupados" : "Mostra os detalhes"}</small>
+                {#if calendar.followed}
+                  <label class="choice counts"><input type="checkbox" checked={calendar.counts} disabled={working} onchange={({ currentTarget }) => change("PATCH", `/api/v1/calendars/${calendar.id}`, { counts: currentTarget.checked })}> Conta como tempo ocupado<span class="visually-hidden">: {calendar.name}</span></label>
+                {/if}
               </li>
             {/each}
           </ul>
@@ -123,7 +126,7 @@
           {@render clientForm()}
         </details>
       {:else}
-        <p>Mostra seus compromissos junto com as tarefas.</p>
+        <p>Mostra seus compromissos no calendário.</p>
         {@render clientForm()}
       {/if}
     {:else if !problem}
