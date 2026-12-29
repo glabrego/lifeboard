@@ -103,7 +103,7 @@ export interface Task {
 }
 
 // One that only shares when he is busy has no titles or places.
-export interface Calendar { id: number, name: string, kind: "details" | "busy" }
+export interface Calendar { id: number, name: string, kind: "details" | "busy", counts: boolean }
 
 // An event as it is in Google: see events.ts for how it is shown. The times are
 // in UTC. When it takes the whole day they are dates, and the end is the day
@@ -218,7 +218,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 12
+export const SCHEMA = 13
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -259,6 +259,7 @@ export function openDatabase(name = "lifeboard"): Database {
     await change.table("messages").toCollection().modify({ intent: null })
   })
   db.version(11).stores({}).upgrade((change) => change.table("channels").toCollection().modify({ doing: null }))
+  db.version(12).stores({}).upgrade((change) => change.table("calendars").toCollection().modify({ counts: true }))
   return db
 }
 

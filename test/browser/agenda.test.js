@@ -42,8 +42,10 @@ for (const browserType of [ chromium, webkit ]) {
       page.on("request", (sent) => { if (sent.url().endsWith("/api/v1/google")) asked += 1 })
       const heading = (name) => page.getByRole("heading", { name, exact: true, level: 1 })
       const button = (name) => page.getByRole("button", { name, exact: true })
-      const events = page.locator("section", { has: page.getByRole("heading", { name: /^Compromissos/ }) })
-      const today = events.locator("> .events a")
+      const events = page.locator(".calendar > section")
+      const today = events.locator(".events a")
+      const cell = page.locator(".month [aria-current=date]")
+      const taken = () => cell.locator("small").innerText()
       const settle = () => page.waitForTimeout(400)
 
       // The address keeps the port, which Google compares exactly.
@@ -62,7 +64,7 @@ for (const browserType of [ chromium, webkit ]) {
       await button("Autorizar no Google").click()
       await page.getByRole("link", { name: "Permitir" }).click()
       await page.getByText("Atualizado em").waitFor({ timeout: 30000 })
-      assert.deepEqual(await page.locator(".google li input[type=checkbox]").evaluateAll((boxes) => boxes.map((box) => box.checked)), [ true, true, false ])
+      assert.deepEqual(await page.locator(".google li input[type=checkbox]").evaluateAll((boxes) => boxes.map((box) => box.checked)), [ true, true, true, true, false ])
       assert.ok(!(await page.content()).includes("made-up-secret"))
       assert.ok(asked < 25, `asked for the settings ${asked} times`)
 
@@ -71,21 +73,54 @@ for (const browserType of [ chromium, webkit ]) {
       await name.press("Tab")
       await page.getByLabel("Nome da agenda Trabalho").waitFor()
 
-      // Events come before the tasks, and are counted on the home screen.
+      // Events have their own tab, and are counted on the home screen, beside the tasks.
       await page.getByRole("link", { name: "Início" }).click()
-      await page.locator(".open-tasks", { hasText: /^10 compromissos · / }).click()
-      await heading("Tarefas").waitFor()
+      await page.locator(".today a[href='/tarefas']").waitFor()
+      await page.locator(".today a", { hasText: "10 compromissos" }).click()
+      await heading("Calendário").waitFor()
       await settle()
       assert.equal(await today.count(), 10)
       assert.match(await today.first().innerText(), /dia todo\s+Visita da Beltrana\s+Pessoal/)
       assert.equal(await today.filter({ hasText: "Ocupado" }).count(), 7)
-      assert.ok(await page.evaluate(() => document.querySelector(".events").getBoundingClientRect().top < (document.querySelector(".tasks")?.getBoundingClientRect().top ?? Infinity)))
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+
+      // 08:00-08:40, 09:30-09:45, 10:45-12:00, 14:00-15:00, 16:00-17:30 and 19:00-20:00,
+      // once each, and the visit of the whole day is only a mark.
+      await events.getByText("5h40 de compromissos").waitFor()
+      assert.deepEqual([ await taken(), await cell.getAttribute("data-level") ], [ "6h", "3" ])
+      assert.match(await cell.getAttribute("class"), /whole/)
+      assert.match(await cell.getAttribute("aria-label"), /, 5h40 de compromissos, 10 compromissos$/)
+
+      // Another day, in another month, is still there when he comes back from an event.
+      const month = page.locator(".turn-month h2")
+      const now = await month.innerText()
+      await button("Próximo mês").click()
+      assert.notEqual(await month.innerText(), now)
+      assert.equal(await today.count(), 10)
+      await page.locator(".month button:not(.other)", { has: page.locator("small") }).first().click()
+      const chosen = await events.locator("h2").innerText()
+      await today.first().click()
+      await page.getByRole("link", { name: "Calendário" }).first().click()
+      await heading("Calendário").waitFor()
+      await settle()
+      assert.deepEqual([ await events.locator("h2").innerText(), await month.innerText() === now ], [ chosen, false ])
+      await button("Hoje").click()
+      assert.deepEqual([ await today.count(), await month.innerText() ], [ 10, now ])
+
+      // After another screen, it is today again.
+      await button("Próximo mês").click()
+      await page.getByRole("link", { name: "Tarefas" }).click()
+      await heading("Tarefas").waitFor()
+      assert.equal(await page.locator(".events").count(), 0)
+      await page.getByRole("link", { name: "Calendário" }).click()
+      await heading("Calendário").waitFor()
+      assert.equal(await month.innerText(), now)
+      await settle()
 
       // A title is for the whole series.
       await today.filter({ hasText: "10:45" }).click()
       await heading("Ocupado").waitFor()
-      assert.equal(await page.locator("nav a[aria-current]").innerText(), "Tarefas")
+      assert.equal(await page.locator("nav a[aria-current]").innerText(), "Calendário")
       const work = new globalThis.URL(page.url()).pathname
       await button("Editar").click()
       await page.getByLabel("Título").fill("Reunião do time")
@@ -95,10 +130,12 @@ for (const browserType of [ chromium, webkit ]) {
       await page.getByText("Levar a pauta").waitFor()
       await page.goBack()
       await settle()
-      await events.getByText("Próximos 7 dias").click()
       const series = events.locator("a", { hasText: "Reunião do time" })
-      const days = await series.count()
-      assert.ok(days >= 5, `${days} days`)
+      assert.equal(await series.count(), 1)
+      const another = page.locator(".month button:enabled:not([aria-pressed=true])", { has: page.locator("small") }).first()
+      await another.click()
+      assert.equal(await series.count(), 1)
+      await button("Hoje").click()
 
       // One day can be different, and go back to being like the others.
       await today.filter({ hasText: "10:45" }).click()
@@ -110,7 +147,10 @@ for (const browserType of [ chromium, webkit ]) {
       await heading("Retrospectiva").waitFor()
       await page.goBack()
       await settle()
-      assert.equal(await series.count(), days - 1)
+      assert.equal(await series.count(), 0)
+      await another.click()
+      assert.equal(await series.count(), 1)
+      await button("Hoje").click()
       await today.filter({ hasText: "Retrospectiva" }).click()
       await button("Editar").click()
       await button("Remover o que escrevi").click()
@@ -152,7 +192,12 @@ for (const browserType of [ chromium, webkit ]) {
       await page.goBack()
       await settle()
 
-      // Someone else's event only takes a note.
+      // Someone else's event only takes a note. It is tomorrow, which can be in the next month.
+      const tomorrow = await cell.evaluate((day) => { const next = day.nextElementSibling; next?.click(); return Boolean(next) })
+      if (!tomorrow) {
+        await button("Próximo mês").click()
+        await page.locator(".month button:not(.other)").first().click()
+      }
       await events.locator("a", { hasText: "Jantar na casa de Fulano" }).click()
       await heading(/^Jantar/).waitFor()
       await button("Editar").click()
@@ -161,6 +206,15 @@ for (const browserType of [ chromium, webkit ]) {
       await page.getByLabel("Nota").fill("Levar sobremesa")
       await button("Salvar").click()
       await page.getByText("Levar sobremesa").waitFor()
+
+      // A calendar can stop counting, and its events are still there.
+      await page.goto(`${URL}/aparelho`)
+      await page.getByLabel("Conta como tempo ocupado: Trabalho").uncheck()
+      await eventually(async () => {
+        await page.goto(`${URL}/calendario`)
+        return await taken() === "2h"
+      })
+      assert.equal(await today.count(), 10)
 
       // Everything can be read without the server, but not changed.
       await stop()
@@ -177,9 +231,10 @@ for (const browserType of [ chromium, webkit ]) {
       page.once("dialog", (dialog) => dialog.accept())
       await button("Desconectar").click()
       await button("Autorizar no Google").waitFor()
-      await page.goto(`${URL}/tarefas`)
-      await heading("Tarefas").waitFor()
+      await page.goto(`${URL}/calendario`)
+      await heading("Calendário").waitFor()
       await eventually(async () => await events.count() === 0)
+      await page.getByRole("link", { name: "Conectar em Aparelho" }).waitFor()
       assert.deepEqual(errors, [])
     } finally {
       await browser.close()

@@ -16,6 +16,7 @@ export interface Appointment {
   endsAt: number
   calendar: string
   busy: boolean
+  counts: boolean // It takes his time.
   repeats: boolean
   event: CalendarEvent
   edits: { series?: EventEdit, day?: EventEdit }
@@ -48,7 +49,7 @@ export function withEdits(events: CalendarEvent[], calendars: Calendar[], edits:
       date: isoDate(starts), lastDate: isoDate(new Date(Math.max(starts.getTime(), ends.getTime() - 1))),
       time: event.all_day ? null : clock(starts), endTime: event.all_day ? null : clock(ends),
       startsAt: starts.getTime(), endsAt: ends.getTime(),
-      calendar: calendar.name, busy: calendar.kind === "busy", repeats: /_\d{8}(T\d{6}Z)?$/.test(event.external_id),
+      calendar: calendar.name, busy: calendar.kind === "busy", counts: calendar.counts, repeats: /_\d{8}(T\d{6}Z)?$/.test(event.external_id),
       event, edits: { series, day }
     } ]
   }).sort(inOrder)
@@ -58,16 +59,14 @@ export function withEdits(events: CalendarEvent[], calendars: Calendar[], edits:
 const inOrder = (a: Appointment, b: Appointment) =>
   a.date.localeCompare(b.date) || Number(a.time !== null) - Number(b.time !== null) || a.startsAt - b.startsAt || a.endsAt - b.endsAt
 
-const wholeDay = (event: Appointment, date: string) => event.time === null || (event.date < date && event.lastDate > date)
+const startOf = (date: string) => local(date).getTime()
+// Also one with times that starts before the day and ends after it.
+export const wholeDay = (event: Appointment, date: string) =>
+  event.time === null || (event.startsAt <= startOf(date) && event.endsAt >= startOf(daysBefore(date, -1)))
 
 export const eventsOn = (events: Appointment[], date: string) =>
   events.filter((event) => event.date <= date && event.lastDate >= date)
     .sort((a, b) => Number(wholeDay(b, date)) - Number(wholeDay(a, date)) || a.startsAt - b.startsAt || a.endsAt - b.endsAt)
-
-// The days after today that have something.
-export const nextDays = (events: Appointment[], today: string, days: number) =>
-  Array.from({ length: days }, (_, i) => daysBefore(today, -(i + 1)))
-    .map((date) => ({ date, events: eventsOn(events, date) })).filter(({ events }) => events.length > 0)
 
 // The time to show in the list of a day. One that started before only has an end.
 export function timeOn(event: Appointment, date: string): string {

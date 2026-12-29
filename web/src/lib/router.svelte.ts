@@ -2,7 +2,7 @@ import { flushSync } from "svelte"
 import { wide } from "./wide"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "conversations" | "new-conversation" | "missing" }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "calendar" | "search" | "device" | "conversations" | "new-conversation" | "missing" }
   | { screen: "coffee" | "workout" | "event" | "conversation", id: number }
   | { screen: "day", date: string }
 
@@ -11,6 +11,7 @@ export function match(path: string): Route {
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/treinos") return { screen: "workouts" }
   if (path === "/tarefas") return { screen: "tasks" }
+  if (path === "/calendario") return { screen: "calendar" }
   if (path === "/conversas") return { screen: "conversations" }
   if (path === "/conversas/nova") return { screen: "new-conversation" }
   if (path === "/busca") return { screen: "search" }
@@ -31,9 +32,9 @@ const inConversations = (path: string) => [ "conversations", "conversation", "ne
 export function direction(from: string, to: string): "in" | "out" | "across" {
   const [ a, b ] = [ from, to ].map((path) => path === "/" ? "today" : match(path).screen === "day" ? path : "")
   if (a && b) return b > a ? "in" : "out" // "today" sorts after any date.
-  // Events are listed with the tasks.
-  if (from === "/tarefas" && match(to).screen === "event") return "in"
-  if (to === "/tarefas" && match(from).screen === "event") return "out"
+  // Events are listed in the calendar.
+  if (from === "/calendario" && match(to).screen === "event") return "in"
+  if (to === "/calendario" && match(from).screen === "event") return "out"
   // Coffees and workouts are opened from the charts of the home.
   if (from === "/" && inHome(to)) return "in"
   if (to === "/" && inHome(from)) return "out"

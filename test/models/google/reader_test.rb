@@ -26,10 +26,11 @@ class Google::ReaderTest < ActiveSupport::TestCase
     @google.add_calendar("feriados", accessRole: "reader")
     read_google
     assert_equal [ PERSONAL, WORK ], Calendar.followed.order(:id).pluck(:external_id)
+    assert_equal [ PERSONAL, WORK ], Calendar.where(counts: true).order(:id).pluck(:external_id)
 
-    personal.update!(name: "Minha", followed: false)
+    personal.update!(name: "Minha", followed: false, counts: false)
     read_google(full: true)
-    assert_equal [ "Minha", false ], [ personal.name, personal.followed ]
+    assert_equal [ "Minha", false, false ], [ personal.name, personal.followed, personal.counts ]
   end
 
   test "asks for a period first and then only for what changed, in every page" do

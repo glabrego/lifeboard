@@ -62,6 +62,13 @@ test("later days come from one side and earlier days from the other", () => {
   expect(router.direction("/dias/2030-01-05", "/cafes/1")).toBe("across")
 })
 
+test("events are inside the calendar", () => {
+  expect(router.match("/calendario")).toEqual({ screen: "calendar" })
+  expect(router.direction("/calendario", "/compromissos/3")).toBe("in")
+  expect(router.direction("/compromissos/3", "/calendario")).toBe("out")
+  expect(router.direction("/compromissos/3", "/tarefas")).toBe("across")
+})
+
 test("coffees and workouts are inside the home", () => {
   expect(router.direction("/", "/cafes")).toBe("in")
   expect(router.direction("/", "/treinos/4")).toBe("in")

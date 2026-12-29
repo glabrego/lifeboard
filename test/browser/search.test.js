@@ -61,7 +61,7 @@ for (const browserType of [ chromium, webkit ]) {
       await stop()
 
       // Every screen has the way in, without covering anything.
-      for (const path of [ "/", `/dias/${DAY}`, "/dias/2030-01-09", "/tarefas", "/cafes", coffee, "/treinos", workout, "/aparelho", "/nada" ]) {
+      for (const path of [ "/", `/dias/${DAY}`, "/dias/2030-01-09", "/tarefas", "/calendario", "/cafes", coffee, "/treinos", workout, "/aparelho", "/nada" ]) {
         await page.goto(URL + path)
         await page.locator(".notice", { hasText: "Sem conexão" }).waitFor()
         assert.equal(await page.evaluate(problems), "", path)

@@ -3,7 +3,6 @@
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { unfold } from "../lib/motion"
   import { doneOn, isDayOff, openTasks, upcoming } from "../lib/tasks"
-  import Events from "../parts/Events.svelte"
   import TaskList from "../parts/TaskList.svelte"
   import TaskNotices from "../parts/TaskNotices.svelte"
 
@@ -20,8 +19,6 @@
   {#if open.hidden}{open.hidden === 1 ? "1 de trabalho ficou" : `${open.hidden} de trabalho ficaram`} de fora, porque hoje não é dia útil.{/if}
 </p>
 <TaskNotices shown={[ ...open.once, ...open.routines, ...done, ...next ]} />
-
-<Events />
 
 {#if open.once.length}
   <section transition:unfold>

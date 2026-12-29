@@ -43,7 +43,10 @@
 {/if}
 
 {#if date === today}
-  <a class="open-tasks" href="/tarefas">{events ? `${count(events, "compromisso", "compromissos")} · ${open ? count(open, "tarefa", "tarefas") : "nenhuma tarefa"}` : open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
+  <div class="today">
+    {#if events}<a href="/calendario">{count(events, "compromisso", "compromissos")}</a>{/if}
+    <a class="open-tasks" href="/tarefas">{events ? open ? count(open, "tarefa", "tarefas") : "Nenhuma tarefa" : open ? `${open} ${open === 1 ? "tarefa aberta" : "tarefas abertas"}` : "Nenhuma tarefa aberta"}</a>
+  </div>
 {/if}
 
 <section aria-label="Log do dia">
