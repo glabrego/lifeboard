@@ -131,8 +131,19 @@ export interface EventEdit {
   note: string | null
 }
 
-// A conversation with the assistant.
-export interface Channel { id: number, name: string, position: number, read_at: string | null, working: boolean }
+// A conversation with the assistant. A temporary one is deleted some days after its last
+// message. The main channel can't be deleted.
+export interface Channel {
+  id: number
+  name: string
+  position: number
+  read_at: string | null
+  working: boolean
+  kind: "channel" | "temporary"
+  // What the assistant follows in this channel.
+  instructions: string | null
+  main: boolean
+}
 
 // A photo or file of a message. The small copy is an image like the ones of the
 // log, and only photos have it. The original is deleted after some time.
@@ -163,6 +174,8 @@ export interface Message {
   // The spoken version of an answer: asked for, being made, or not possible. Null when
   // nobody asked, and again when it is among the attachments.
   speech: "asked" | "making" | "failed" | null
+  // What he captured to become a task or an event.
+  intent: "task" | "event" | null
   sent_at: string
   questions: Question[]
   attachments: Attachment[]
@@ -203,7 +216,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 10
+export const SCHEMA = 11
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -239,6 +252,10 @@ export function openDatabase(name = "lifeboard"): Database {
     message.speech = null
     message.attachments = message.attachments.map((file: object) => ({ seconds: null, wave: null, transcript: null, ...file }))
   }))
+  db.version(10).stores({}).upgrade(async (change) => {
+    await change.table("channels").toCollection().modify((channel) => { Object.assign(channel, { kind: "channel", instructions: null, main: channel.position === 1 }) })
+    await change.table("messages").toCollection().modify({ intent: null })
+  })
   return db
 }
 

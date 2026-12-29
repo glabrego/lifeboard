@@ -3,6 +3,7 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
 
   def create
     message = Message.transaction do
+      channel = Channel.addressed(params.expect(:channel)).receiver
       attachments = Attachment.to_send(params[:attachments])
       created = channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:)
       next created.previous.add(attachments) if asked.empty? && created.more_photos?
@@ -29,7 +30,6 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
   end
 
   private
-    def channel = Channel.find_by!(key: params.expect(:channel))
     def written = @written ||= Message.where(author: "assistant").find(params[:id])
     def state = ActiveModel::Type::Boolean.new.cast(params[:writing]) ? "writing" : "done"
 

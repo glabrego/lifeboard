@@ -180,6 +180,29 @@ test("keeps it when he leaves the conversation, and opens nothing if the browser
   expect(track.stop).toHaveBeenCalled()
 })
 
+test("stops for him to hear it, and then sends the same recording", async () => {
+  const { recording, puts, posts, post } = server()
+  await record(recording, 4000)
+  expect(recording.upload).toBeUndefined()
+  expect(await kept(recording, recording.stop()!)).toBe("kept")
+  expect(track.stop).toHaveBeenCalled()
+  expect([ recording.notice, puts.length, holding() ]).toEqual([ "", 0, true ])
+  expect(recording.upload).toMatchObject({ file: { type: "audio/mp4" }, voice: { seconds: 4 } })
+  expect(await recording.send(post)).toBe(true)
+  expect(posts[0]!.attachments).toEqual([ puts[0]!.key ])
+  expect(recording.upload).toBeUndefined()
+})
+
+test("says that it stopped with the sheet, and can become another message", async () => {
+  const { recording, posts, post } = server()
+  await record(recording, 2000)
+  await kept(recording, recording.leave("closed"))
+  expect(recording.notice).toMatch(/fechou a captura/)
+  const key = recording.renew()
+  await recording.send(post)
+  expect(posts[0]!.key).toBe(key)
+})
+
 test("discards without a trace", async () => {
   const { recording, puts, removed } = server()
   await record(recording, 2000)

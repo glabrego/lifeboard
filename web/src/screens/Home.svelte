@@ -7,8 +7,12 @@
   import Movement from "../parts/Movement.svelte"
 </script>
 
-<DayLog date={lifeboard.today} />
-<Movement />
-<CoffeeDays />
-<Consumption />
-<CurrentBook />
+<div class="home">
+  <div><DayLog date={lifeboard.today} /></div>
+  <div>
+    <Movement />
+    <CoffeeDays />
+    <Consumption />
+    <CurrentBook />
+  </div>
+</div>

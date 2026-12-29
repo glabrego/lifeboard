@@ -1,21 +1,28 @@
 <script lang="ts">
   import { onMount, tick, untrack } from "svelte"
   import { explain, Refused, send as request } from "../lib/api"
-  import { byDay, dayName, ordered, unread } from "../lib/conversations"
+  import { byDay, dayName, NEW, ordered, unread } from "../lib/conversations"
   import type { Channel } from "../lib/db"
   import { draftOf } from "../lib/draft.svelte"
   import { lifeboard } from "../lib/lifeboard.svelte"
+  import type { Post } from "../lib/recording.svelte"
   import Bubble from "../parts/Bubble.svelte"
+  import ChannelForm from "../parts/ChannelForm.svelte"
+  import ChannelMenu from "../parts/ChannelMenu.svelte"
   import ChosenFiles from "../parts/ChosenFiles.svelte"
   import CommandList from "../parts/CommandList.svelte"
+  import DeleteChannel from "../parts/DeleteChannel.svelte"
   import RecordingBar from "../parts/RecordingBar.svelte"
 
-  let { channel }: { channel: Channel } = $props()
+  // The first message of a conversation that doesn't exist yet is sent in another way.
+  let { channel, post }: { channel: Channel, post?: Post } = $props()
 
   const PAGE = 60
   const NEAR = 120
   // The channel never changes while this screen is open.
   const id = untrack(() => channel.id)
+  const temporary = untrack(() => channel.kind === "temporary")
+  const deliver: Post = untrack(() => post) ?? ((message) => lifeboard.change("POST", `/api/v1/channels/${id}/messages`, message))
   const all = $derived(ordered(lifeboard.messagesByChannel.get(id)))
   const target = Number(location.hash.match(/^#message-(\d+)$/)?.[1])
 
@@ -31,11 +38,13 @@
   let stopping = $state(false)
   let problem = $state(draft.lost.length ? `Não chegaram ao Lifeboard antes de ele fechar: ${draft.lost.join(", ")}. Escolha de novo.` : "")
   draft.lost.length = 0
+  let asking = $state<"" | "rename" | "delete">("")
   let page: HTMLElement
   let list: HTMLElement
   let picker: HTMLInputElement
   let field: HTMLTextAreaElement = $state()!
-  let commands: CommandList
+  // A temporary conversation has none: what starts with "/" is text there.
+  let commands: CommandList | undefined = $state()
   let atEnd = true
 
   const online = $derived(!lifeboard.offline && lifeboard.copy?.assistant?.online !== false)
@@ -49,10 +58,17 @@
   // On an iPhone the keyboard covers the page, and only this knows its size.
   onMount(() => {
     const view = window.visualViewport
+    let width = 0
     const fit = () => {
-      const tabs = document.querySelector("nav")?.offsetHeight ?? 0
+      const bar = document.querySelector("nav")
+      // A column at the side takes nothing from below.
+      const tabs = bar?.offsetTop ? bar.offsetHeight : 0
       page.style.top = `${view?.offsetTop ?? 0}px`
       page.style.height = `${Math.min(view?.height ?? innerHeight, innerHeight - tabs)}px`
+      // Turning a tablet changes the lines of what he is writing. Not in the other times,
+      // because in Safari what he reads would lose its place.
+      if (width !== page.offsetWidth) grow()
+      width = page.offsetWidth
       if (atEnd) toEnd()
     }
     fit()
@@ -62,7 +78,6 @@
     // The form grows with the text and the files, and takes the place from the messages.
     const shape = new ResizeObserver(() => { if (atEnd) toEnd() })
     shape.observe(list)
-    grow()
     return () => {
       voice.leave()
       shape.disconnect()
@@ -134,8 +149,9 @@
     problem = ""
     try {
       const chosen = files.list
-      await lifeboard.change("POST", `/api/v1/channels/${id}/messages`, { text: draft.text, key: draft.key, attachments: chosen.map(({ key }) => key) })
+      await deliver({ text: draft.text, key: draft.key, attachments: chosen.map(({ key }) => key) })
       draft.sent(chosen)
+      if (!list) return
       atEnd = true
       await tick()
       grow()
@@ -157,7 +173,7 @@
 
   // It can end after he left this screen.
   async function sendVoice() {
-    const sent = await voice.send((message) => lifeboard.change("POST", `/api/v1/channels/${id}/messages`, message))
+    const sent = await voice.send(deliver)
     if (!sent || !list) return
     atEnd = true
     await tick()
@@ -199,7 +215,7 @@
 
   // With a real keyboard Enter sends. On a phone it starts a new line.
   function pressed(event: KeyboardEvent) {
-    if (commands.pressed(event)) return
+    if (commands?.pressed(event)) return
     if (event.key !== "Enter" || event.shiftKey || event.isComposing || !matchMedia("(hover: hover) and (pointer: fine)").matches) return
     event.preventDefault()
     send()
@@ -210,17 +226,21 @@
 
 <div class="conversation" bind:this={page}>
   <header>
-    <a class="back" href="/conversas">Conversas</a>
-    <h1>{channel.name}</h1>
+    <div>
+      <a class="back" href="/conversas">Conversas</a>
+      <h1>{channel.name}</h1>
+    </div>
+    {#if id !== NEW}<ChannelMenu {channel} ask={(what) => { asking = what }} />{/if}
   </header>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="talk" bind:this={list} onscroll={scrolled} tabindex="0" role="log" aria-label="Mensagens">
+    {#if temporary}<p class="about">Conversa temporária: não vira tarefa, nota nem memória, e some depois de 7 dias sem uso.</p>{/if}
     {#if first > 0}<p class="earlier"><button onclick={showEarlier}>Mostrar anteriores</button></p>{/if}
     {#each days as { date, messages } (date)}
       <h2><span>{dayName(date, lifeboard.today)}</span></h2>
       <ol>{#each messages as message (message.id)}<Bubble {message} />{/each}</ol>
     {:else}
-      <p class="about">Nenhuma mensagem ainda. O que você escrever aqui chega ao Dobby.</p>
+      {#if !temporary}<p class="about">Nenhuma mensagem ainda. O que você escrever aqui chega ao Dobby.</p>{/if}
     {/each}
     {#if channel.working}<p class="working" role="status">Dobby está trabalhando<i></i></p>{/if}
   </div>
@@ -234,7 +254,7 @@
     {:else if !online}<p class="about">O Dobby está fora do ar. Ele recebe a mensagem quando voltar.</p>{/if}
     {#if files.list.length}<ChosenFiles {files} locked={sending} />{/if}
     <div>
-      <CommandList bind:this={commands} {field} text={draft.text} {write} />
+      {#if !temporary}<CommandList bind:this={commands} {field} text={draft.text} {write} />{/if}
       <input type="file" multiple hidden bind:this={picker} onchange={picked}>
       {#if voice.active}
         <button type="button" class="round add" aria-label="Descartar" disabled={voice.locked} onclick={() => voice.discard()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
@@ -253,3 +273,7 @@
     </div>
   </form>
 </div>
+
+<!-- Outside, where the styles of the conversation don't reach them. -->
+{#if asking === "rename"}<ChannelForm {channel} close={() => { asking = "" }} />
+{:else if asking === "delete"}<DeleteChannel {channel} close={() => { asking = "" }} />{/if}

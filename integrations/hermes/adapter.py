@@ -4,7 +4,8 @@ Hermes asks Lifeboard for news on the local interface and writes the answers
 there, and also the list of its commands. Lifeboard never calls Hermes and works
 without it. See docs/decisions/0023-conversations-in-lifeboard.md,
 0025-command-autocomplete.md, 0026-files-in-conversations.md,
-0027-suggestions-with-buttons.md and 0028-voice-messages.md
+0027-suggestions-with-buttons.md, 0028-voice-messages.md and
+0029-temporary-conversations.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
 (the address in LIFEBOARD_HOSTS), ``channel_prompts`` (by channel key) and
@@ -12,6 +13,10 @@ config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host`
 It gets the name of the action as its only argument, and can take up to 10 minutes.
 Exit code 0 is done and any other is failed. He sees the last line of what it wrote
 to stdout or, when it failed, to stderr. It has to refuse what was already done.
+
+Temporary conversations are answered by another profile, called ``temporary``. They
+come from a user with that name, for gateway.profile_routes to send there, who has to
+be in LIFEBOARD_CHAT_ALLOWED_USERS too. Until all of it is set, nothing answers them.
 """
 
 import array
@@ -25,7 +30,9 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import tempfile
+import time
 import unicodedata
 import uuid
 from contextlib import suppress
@@ -43,7 +50,13 @@ logger = logging.getLogger(__name__)
 NAME = "lifeboard"
 # Lifeboard checks who he is before it takes a message.
 OWNER = "owner"
+# The kind of the conversations without powers, who writes in them for Hermes, and the profile that answers.
+TEMPORARY = "temporary"
+# Only for when Lifeboard didn't say the kind, as in a stop.
+TEMPORARY_KEY = re.compile(r"temporary-[0-9a-f]{12}")
 WAIT = 20
+# Tells Lifeboard that this answers the temporary conversations without powers. It keeps them from an older one.
+ABLE = {"temporary": 1}
 LONGEST = 90_000
 # What Hermes puts at the end of a text that is still growing.
 CURSOR = " \u2589"
@@ -77,8 +90,19 @@ GRACE = 2
 # The same limit as Lifeboard, and how much of the end of an output is looked at.
 LONGEST_RESULT = 500
 OUTPUT = 64 * 1024
-# Seconds between looks at the inbox while a voice is transcribed. Lifeboard takes silence for absence.
+# Seconds between looks at the inbox while something in it has to wait. Lifeboard takes silence for absence.
 PAUSE = 2
+# Seconds for a message to become a turn. Some never do, such as one that joins the turn before it.
+STARTING = 10
+# Seconds until a conversation that couldn't be forgotten is tried again, at first and at most.
+FORGET_AGAIN = 5
+LONGEST_FORGET_AGAIN = 600
+# What he covers with it can't be in a name. The same sign as in Lifeboard.
+COVERED = re.compile(r"\|\|.+?\|\|")
+# With fewer words than this, such as "oi", there is no subject yet. And how much of an answer is read for one.
+WORDS = 3
+GREETINGS = ("friendly greeting", "saudação")
+ANSWER_READ = 600
 # Transcripts that Hermes may still repeat in the conversation.
 ECHOES = 20
 # Seconds to make the audio of an answer, and to measure it.
@@ -99,6 +123,21 @@ TOO_LONG = "Demorou demais e foi interrompido no meio. Confira antes de tentar d
 NOT_SET = "O Dobby ainda não está configurado para fazer isso. Nada foi feito."
 NOT_FOUND = "O Dobby não conseguiu abrir o programa que faz isso. Nada foi feito."
 BAD_NAME = "Este botão veio com um erro. Nada foi feito."
+NOT_READY = "As conversas temporárias ainda não estão configuradas no Hermes, então eu não respondi."
+# What to do with a message that he captured from any screen.
+CAPTURED = (
+    "He captured this message from another screen of Lifeboard to become {what}, and isn't waiting for a conversation. "
+    "What it says is the content of {what}, not something to do now, even if it sounds like a request. {how} "
+    "Do it now, without asking for confirmation. Ask only when something needed is missing, and then create nothing. "
+    "Start your answer with the line {done}, then a blank line, and then one line with what was created, where, and "
+    "when. If it couldn't be created, say that instead."
+)
+INTENTS = {
+    "task": CAPTURED.format(what="one task", done="**Tarefa criada**", how=(
+        "Write it where he keeps his tasks, with the skill that he already uses for tasks, and choose the project and the "
+        "date by what he said.")),
+    "event": CAPTURED.format(what="one event", done="**Evento criado**", how="Create it in his Google calendar, at the time that he said.")
+}
 HINT = (
     "You are talking to the owner inside Lifeboard, his personal dashboard, usually on a phone. "
     "Lifeboard shows bold, italics, links, lists, quotes and code blocks, but not tables or headings. "
@@ -124,6 +163,18 @@ class Speech:
     key: int
     text: str
     failed: bool = False
+
+
+@dataclasses.dataclass(eq=False)
+class Sent:
+    """A message that Hermes has and didn't start to answer yet."""
+    channel: str
+    until: float
+    started: asyncio.Event = dataclasses.field(default_factory=asyncio.Event)
+
+
+class NotForgotten(Exception):
+    """A conversation that can't be deleted from Hermes now. Says why, for the log."""
 
 
 class Refused(Exception):
@@ -155,6 +206,40 @@ def available_commands():
         if not is_command_on_input(name):
             offer(name, "skill", skill.get("description"))
     return commands
+
+
+def running_gateway():
+    """The gateway that this is part of, or None. Never imported: outside of the gateway, that starts another one."""
+    module = sys.modules.get("gateway.run")
+    return module._gateway_runner_ref() if module else None
+
+
+def title_of(text):
+    """What a conversation is about, in a few words, or None. Hermes names its own sessions with this. It can take
+    seconds, and costs a small request."""
+    from agent.title_generator import generate_title, is_titleable_user_message
+    title = generate_title(text) if is_titleable_user_message(text) else None
+    # What it says of a greeting. The subject is still to come.
+    return None if (title or "").strip().lower().startswith(GREETINGS) else title
+
+
+def delete_sessions(store, channel):
+    """Deletes from one profile every session of a conversation, whatever its state, as the gateway itself deletes
+    them. Returns the ones deleted, and the ones that are still in use. Reads and writes files."""
+    from gateway.session_ingress_media import native_inputs_root
+    from hermes_constants import get_hermes_home
+    from persistence.housekeeping.maintenance import PruneCriteria
+    from session_retention import after_sessions_removed
+    # Without a chat this would be all of them.
+    if not channel:
+        raise ValueError("Which conversation?")
+    found = store.maintenance.list_prune_candidates(
+        source=NAME, criteria=PruneCriteria(chat_id=channel, include_open=True, include_pinned=True))
+    if not found:
+        return (), ()
+    outcome = store.sessions.delete_many([row.session_id for row in found], skip_guarded=True, media_root=str(native_inputs_root()))
+    after_sessions_removed(store, store.scope.profile_dir, outcome.removed_ids, reason="delete", sessions_dir=get_hermes_home() / "sessions")
+    return outcome.removed_ids, outcome.skipped_guarded
 
 
 def one_line(text):
@@ -255,6 +340,11 @@ class LifeboardTransport:
         self.teller = None
         self.runner = None
         self.speaker = None
+        self.forgetter = None
+        # Asks Hermes whether someone may write to it.
+        self.authorized = None
+        # What each channel is, as Lifeboard said.
+        self.kinds = {}
         # The list of commands that Lifeboard has, and when to look at it before the time.
         self.told = None
         self.connected = asyncio.Event()
@@ -263,6 +353,8 @@ class LifeboardTransport:
         # Channels in the middle of a turn, and the ones where he stopped it and didn't write again.
         self.turns = set()
         self.stopped = set()
+        # Number of a message -> what is known of it, until its turn starts.
+        self.sent = {}
         # Questions on the screen: key -> (channel, what to do with the answer).
         self.questions = {}
         # What he tapped: key -> action, until Lifeboard knows how it ended. They run in the order of the line.
@@ -273,17 +365,29 @@ class LifeboardTransport:
         self.speech_line = asyncio.Queue()
         # What was already written under his voices: (channel, transcript).
         self.echoes = collections.deque(maxlen=ECHOES)
+        # Conversations to delete from Hermes, and the ones that failed: key -> (how many times, when to try again).
+        self.forgetting = set()
+        self.forget_line = asyncio.Queue()
+        self.not_forgotten = {}
+        # What he said in the temporary conversations that have no name yet, the ones whose subject is only in the
+        # answer, that answer, and the work of naming.
+        self.openers = {}
+        self.shown_only = set()
+        self.answers = {}
+        self.naming = {}
 
-    async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None):
+    async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None, authorized=None):
+        self.authorized = authorized
         await self._start_over()
         self.listener = asyncio.create_task(self._listen(dispatch, report_failure, report_status))
         self.teller = asyncio.create_task(self._tell_commands())
         self.runner = asyncio.create_task(self._run_actions())
         self.speaker = asyncio.create_task(self._speak())
+        self.forgetter = asyncio.create_task(self._forget_all())
         return True
 
     async def disconnect(self):
-        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker) if task]
+        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker, self.forgetter, *self.naming.values()) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -318,6 +422,8 @@ class LifeboardTransport:
             body["question"] = {"key": key, "options": options}
             self.questions[key] = (message.chat_id, payload)
         receipt = await self._write("POST", MESSAGES, {**body, **self._growing(text)})
+        if message.chat_id in self.shown_only:
+            self.answers[message.chat_id] = text
         if key and not receipt.success:
             self.questions.pop(key, None)
         return receipt
@@ -372,6 +478,8 @@ class LifeboardTransport:
 
     async def edit(self, chat_id, message_id, text, *, final):
         content = self._growing(text)
+        if chat_id in self.shown_only:
+            self.answers[chat_id] = text
         return await self._write("PATCH", f"/api/v1/assistant/messages/{message_id}", {**content, "writing": not final}, message_id)
 
     async def delete(self, chat_id, message_id):
@@ -393,12 +501,23 @@ class LifeboardTransport:
         if message_id:
             self.stopped.discard(chat_id)
         await self.typing(chat_id, True, thread_id=None)
+        # Only now, when Lifeboard knows that the channel is working.
+        if sent := self.sent.pop(message_id, None):
+            sent.started.set()
 
     async def processing_finished(self, chat_id, message_id, outcome):
         self.turns.discard(chat_id)
+        # The next one in this channel starts from here.
+        for sent in self.sent.values():
+            if sent.channel == chat_id:
+                sent.until = time.monotonic() + STARTING
         if outcome == "cancelled":
             self.stopped.add(chat_id)
         await self.typing(chat_id, False, thread_id=None)
+        if chat_id in self.shown_only:
+            self.shown_only.discard(chat_id)
+            if answer := self.answers.pop(chat_id, None):
+                self._name(chat_id, paragraphs(self.openers.get(chat_id), answer.removesuffix(CURSOR)[:ANSWER_READ]))
         # Nobody waits for these answers anymore.
         for key in [key for key, (channel, _) in self.questions.items() if channel == chat_id]:
             await self._close(key)
@@ -450,8 +569,10 @@ class LifeboardTransport:
                     if report_status:
                         await report_status("connected")
                     failures = 0
-                news = (await self._request("GET", INBOX, params={"wait": WAIT})).json()
-                await self._take(news, dispatch)
+                news = (await self._request("GET", INBOX, params={"wait": WAIT, **ABLE})).json()
+                if await self._take(news, dispatch):
+                    # The same would come at once.
+                    await asyncio.sleep(PAUSE)
             except httpx.HTTPStatusError as error:
                 if error.response.status_code == 403:
                     return await report_failure("Lifeboard refused the key", retryable=False)
@@ -469,33 +590,139 @@ class LifeboardTransport:
         return min(failures + 1, 5)
 
     async def _take(self, news, dispatch):
+        """True if something in it has to wait, and will come again."""
         await self._take_urgent(news, dispatch)
+        waits = False
         for message in news["messages"]:
+            channel = message["channel"]
+            if message.get("kind"):
+                self.kinds[channel] = message["kind"]
             # It comes again when a confirmation below was lost.
             if ("message", message["id"]) not in self.taken:
-                text, media, kind = await self._open(message)
-                for file in message.get("attachments") or ():
-                    if file.get("kind") == "voice":
-                        await self._meanwhile(self._hear(message["channel"], file["id"], media), dispatch)
-                if kind == "command":
-                    # Before it runs: a restart ends this process, and would come again in the next one.
-                    await self._confirm(messages=[message["id"]])
-                self.taken.add(("message", message["id"]))
-                self.names[message["channel"]] = message["name"]
-                await dispatch(self._inbound(message["channel"], text, str(message["id"]), media, kind))
+                # It would interrupt what is being done there. Lifeboard doesn't know yet, or wouldn't have sent it.
+                if message.get("intent") and self._is_busy(channel):
+                    waits = True
+                    continue
+                await self._take_message(message, dispatch)
             # One by one, because the next can be a voice that takes minutes.
             await self._confirm(messages=[message["id"]])
         self.taken.clear()
+        return waits
+
+    async def _take_message(self, message, dispatch):
+        channel, message_id = message["channel"], str(message["id"])
+        text, media, kind = await self._open(message)
+        said = text
+        for file in message.get("attachments") or ():
+            if file.get("kind") == "voice":
+                said = await self._meanwhile(self._hear(channel, file["id"], media), dispatch)
+        if kind == "command":
+            # Before it runs: a restart ends this process, and would come again in the next one.
+            await self._confirm(messages=[message["id"]])
+        self.names[channel] = message["name"]
+        prompt = paragraphs(self.prompts.get(channel), message.get("instructions"), INTENTS.get(message.get("intent")))
+        inbound = dataclasses.replace(
+            self._inbound(channel, text, message_id, media, kind), channel_prompt=prompt or None,
+            allow_gateway_control=False if self._is_literal(message) else None)
+        # Nothing can come between this answer and the dispatch, which would then go to another profile.
+        ready = await self._may_dispatch(channel)
+        if ready:
+            self.taken.add(("message", message["id"]))
+            now = time.monotonic()
+            self.sent = {number: sent for number, sent in self.sent.items() if sent.until > now}
+            self.sent[message_id] = sent = Sent(channel, now + STARTING)
+            if message.get("untitled"):
+                self._look_for_subject(channel, said, bool(media) and kind != "voice")
+            await dispatch(inbound)
+            if message.get("intent"):
+                # Confirmed before that, the next one would come and interrupt it.
+                await self._meanwhile(self._starts(sent), dispatch)
+        else:
+            logger.warning("[lifeboard] A temporary conversation wasn't answered, because its route, user or profile isn't set in Hermes")
+            if (await self._say(channel, NOT_READY)).never_sent:
+                raise httpx.ConnectError("Lifeboard stopped")
+            self.taken.add(("message", message["id"]))
+
+    def _look_for_subject(self, channel, said, shows):
+        """Names a temporary conversation by what he said, or by the answer too when he sent something to look at."""
+        said = COVERED.sub(" ", said or "").strip()
+        self.openers[channel] = paragraphs(self.openers.get(channel), said)
+        if shows:
+            self.shown_only.add(channel)
+        elif len(self.openers[channel].split()) >= WORDS:
+            self._name(channel, self.openers[channel])
+
+    def _name(self, channel, text):
+        # One at a time. If this one fails, the next message tries again.
+        if channel not in self.naming:
+            self.naming[channel] = task = asyncio.create_task(self._entitle(channel, text))
+            task.add_done_callback(lambda _: self.naming.pop(channel, None))
+
+    async def _entitle(self, channel, text):
+        """In the background, because the answer doesn't wait for it."""
+        try:
+            with self._own_keys(self._temporary_home(channel)):
+                title = await asyncio.to_thread(title_of, text)
+            if title:
+                await self._request("PUT", f"/api/v1/assistant/channels/{channel}/title", json={"title": title})
+                self.openers.pop(channel, None)
+        except Exception as error:
+            # It keeps the beginning of what he said.
+            logger.warning("[lifeboard] A conversation wasn't named (%s)", type(error).__name__)
+
+    async def _starts(self, sent):
+        with suppress(TimeoutError):
+            await asyncio.wait_for(sent.started.wait(), STARTING)
+
+    def _is_busy(self, channel):
+        """Whether a turn is running in a channel, or about to."""
+        return channel in self.turns or any(sent.channel == channel and sent.until > time.monotonic() for sent in self.sent.values())
+
+    def _is_temporary(self, channel):
+        return self.kinds[channel] == TEMPORARY if channel in self.kinds else bool(TEMPORARY_KEY.fullmatch(channel))
+
+    def _is_literal(self, message):
+        """What starts with "/" there is text. So is what he captures, which is what a task or an event says."""
+        return self._is_temporary(message["channel"]) or bool(message.get("intent"))
+
+    async def _may_dispatch(self, channel):
+        """A temporary conversation is only answered by its own profile. Any other one, such as the default, has
+        powers that it can't have."""
+        if not self._is_temporary(channel):
+            return True
+        return bool(self.authorized and await self.authorized(TEMPORARY, "dm", channel) and self._temporary_home(channel))
+
+    def _temporary_home(self, channel):
+        """Where the profile that would answer now is, if it is the one of the temporary conversations. The gateway
+        that is running says it, in the way that it chooses the profile of a message. In doubt, None."""
+        try:
+            from gateway.config import Platform
+            from gateway.session import SessionSource
+            from gateway.session_identity import resolve_identity
+            from hermes_constants import profile_name_for_home
+            source = SessionSource(platform=Platform(NAME), chat_id=channel, chat_type="dm", user_id=TEMPORARY)
+            found = resolve_identity(source, runner=running_gateway(), transport_profile=profile_name_for_home(self.home))
+        except Exception as error:
+            logger.warning("[lifeboard] There is no profile for the temporary conversations (%s)", type(error).__name__)
+            return None
+        return found.runtime_home if found.multiplexed and found.runtime_profile == TEMPORARY else None
 
     async def _take_urgent(self, news, dispatch):
         """What never waits for a message, whose files can take a while. It is confirmed at once: a suggestion
         that fails meanwhile can be tapped again, and that would be confirmed too."""
         stops, answers, speeches = news["stops"], news["answers"], news.get("speeches") or []
+        for key in news.get("forgotten") or ():
+            # Not confirmed here, but when it is done.
+            if key not in self.forgetting and time.monotonic() >= self.not_forgotten.get(key, (0, 0))[1]:
+                self.forgetting.add(key)
+                self.forget_line.put_nowait(key)
         if not (stops or answers or speeches):
             return
         for stop in stops:
             self.stopped.add(stop["channel"])
-            await dispatch(self._inbound(stop["channel"], "/stop"))
+            # Where nothing answers there is nothing to stop.
+            if await self._may_dispatch(stop["channel"]):
+                await dispatch(self._inbound(stop["channel"], "/stop"))
         for answer in answers:
             if answer["key"].startswith(ACTION):
                 self._line_up(answer)
@@ -514,13 +741,13 @@ class LifeboardTransport:
                 # It answers at once, because a message is waiting.
                 with suppress(httpx.HTTPError, ValueError):
                     await self._take_urgent((await self._request("GET", INBOX)).json(), dispatch)
-            await task
+            return await task
         finally:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
     async def _hear(self, channel, file_id, media):
-        """Writes what he said under his voice. The turn uses the same words, without doing this again. When
+        """Writes what he said under his voice, and answers with it. The turn uses the same words, without doing this again. When
         it fails the turn goes on, and Hermes tells the model that it couldn't understand."""
         transcript = None
         if media:
@@ -528,9 +755,11 @@ class LifeboardTransport:
                 from gateway.run_inbound_transcription import remember_gate_transcript, transcribe_one_clip
                 with self._own_keys():
                     transcript, _ = await transcribe_one_clip(media[0].path)
-                if transcript:
-                    # Found by the content of the file, because Hermes copies it.
-                    await asyncio.to_thread(remember_gate_transcript, media[0].path, transcript)
+                home = self._temporary_home(channel) if self._is_temporary(channel) else self.home
+                if transcript and home:
+                    # Found by the content of the file, because Hermes copies it, and by the profile that answers.
+                    with self._own_keys(home):
+                        await asyncio.to_thread(remember_gate_transcript, media[0].path, transcript)
             except Exception as error:
                 logger.warning("[lifeboard] A voice wasn't transcribed (%s)", type(error).__name__)
         logger.info("[lifeboard] A voice has %s characters", len(transcript or ""))
@@ -542,9 +771,10 @@ class LifeboardTransport:
         except httpx.HTTPError as error:
             # Then he reads it where Hermes repeats it.
             logger.warning("[lifeboard] Lifeboard didn't take a transcript (%s)", type(error).__name__)
-            return
+            return transcript
         if transcript:
             self.echoes.append((channel, transcript))
+        return transcript
 
     def _is_echo(self, channel, text):
         """Whether this is Hermes repeating what he said, which is already under his voice. Only the same words
@@ -578,7 +808,7 @@ class LifeboardTransport:
             used += file["bytes"]
             media.append(Attachment(path, mime_type))
             kinds.add(KINDS.get(kind, "document"))
-        if message["text"].startswith("/"):
+        if message["text"].startswith("/") and not self._is_literal(message):
             kind = "command"
         elif kinds:
             kind = kinds.pop() if len(kinds) == 1 else "document"
@@ -618,15 +848,18 @@ class LifeboardTransport:
 
     def _inbound(self, channel, text, message_id=None, media=(), kind="command"):
         return Inbound(
-            chat_id=channel, user_id=OWNER, user_name="Guilherme", text=text, message_id=message_id, chat_type="dm",
+            chat_id=channel, user_id=self._user(channel), user_name="Guilherme", text=text, message_id=message_id, chat_type="dm",
             chat_name=self.names.get(channel, channel), media=media, kind=kind,
             channel_prompt=self.prompts.get(channel))
+
+    def _user(self, channel):
+        return TEMPORARY if self._is_temporary(channel) else OWNER
 
     async def _answered(self, answer):
         channel, card = self.questions.pop(answer["key"], (answer["channel"], None))
         if isinstance(card, ApprovalCard):
             from approval.gate import resolve_gateway_approval_card
-            accepted = resolve_gateway_approval_card(card.session_key, answer["value"], card.request_id, actor_id=OWNER, extra=self.extra)
+            accepted = resolve_gateway_approval_card(card.session_key, answer["value"], card.request_id, actor_id=self._user(channel), extra=self.extra)
         elif isinstance(card, ClarifyCard):
             accepted = await self._clarified(channel, card, answer["value"])
         else:
@@ -637,7 +870,7 @@ class LifeboardTransport:
     async def _clarified(self, channel, card, value):
         from approval.clarify_gateway import mark_awaiting_text, resolve_gateway_clarify
         from gateway.approval_actor import clarify_refusal
-        if clarify_refusal(card.clarify_id, OWNER, extra=self.extra):
+        if clarify_refusal(card.clarify_id, self._user(channel), extra=self.extra):
             return False
         if value == OTHER:
             accepted = mark_awaiting_text(card.clarify_id)
@@ -747,10 +980,59 @@ class LifeboardTransport:
             if self.speeches.get(speech.key) is speech:
                 del self.speeches[speech.key]
 
-    def _own_keys(self):
-        """The keys of the services that he uses. Hermes only opens them during a turn, and this is outside."""
+    def _own_keys(self, home=None):
+        """The keys of the services that he uses. Hermes only opens them during a turn, and this is outside. Also for
+        a temporary conversation, whose profile doesn't have them."""
         from agent.runtime_scope import bind_profile_scope
-        return bind_profile_scope(self.home)
+        return bind_profile_scope(home or self.home)
+
+    async def _forget_all(self):
+        """Deletes from Hermes the conversations that he deleted, one at a time. Apart from everything else, because
+        it can wait for a turn to end. After a failure Lifeboard asks for it again."""
+        while True:
+            key = await self.forget_line.get()
+            try:
+                await self._forget(key)
+                await self._confirm(forgotten=[key])
+                self.not_forgotten.pop(key, None)
+                self.names.pop(key, None)
+                self.kinds.pop(key, None)
+                self.openers.pop(key, None)
+                logger.info("[lifeboard] A conversation was forgotten")
+            except Exception as error:
+                failures = self.not_forgotten.get(key, (0, 0))[0] + 1
+                self.not_forgotten[key] = failures, time.monotonic() + min(FORGET_AGAIN * 2 ** (failures - 1), LONGEST_FORGET_AGAIN)
+                logger.warning("[lifeboard] A conversation wasn't forgotten yet (%s)", error if isinstance(error, NotForgotten) else type(error).__name__)
+            self.forgetting.discard(key)
+
+    async def _forget(self, key):
+        from gateway.session_authorities import authority_for_home, serving_authorities
+        from gateway.session_runtime_workers import track_mutation
+        from hermes_cli.profiles import get_profile_dir, profile_exists
+        gateway = running_gateway()
+        serving = serving_authorities(gateway) if gateway else []
+        # Where it was answered. If that can't be opened now, finding nothing would be a lie.
+        home = get_profile_dir(TEMPORARY) if self._is_temporary(key) and profile_exists(TEMPORARY) else self.home
+        if not any(authority is authority_for_home(gateway, home) for authority in serving):
+            raise NotForgotten("its profile isn't running")
+        # In all of them, because a route can have changed. No key is ever used again.
+        for authority in serving:
+            # To the end, even if this is canceled: the gateway has to know what is gone from its database.
+            await asyncio.shield(track_mutation(authority, self._forget_in(gateway, authority, key)))
+
+    async def _forget_in(self, gateway, authority, key):
+        from gateway.session_authorities import async_owner_scope
+        from gateway.session_mutations import retire_live_sessions
+        async with async_owner_scope(authority):
+            deleted, in_use = await asyncio.to_thread(delete_sessions, authority.persistence, key)
+            if deleted:
+                retire_live_sessions(authority, list(deleted), require_fence=True)
+        if in_use:
+            raise NotForgotten("it is still being answered")
+        # One that points to a session that was never written, or that was deleted before a failure here.
+        for route in gateway.session_store.list_sessions():
+            if route.origin and (route.origin.platform.value, route.origin.chat_id) == (NAME, key):
+                await asyncio.to_thread(gateway.session_store.release_route, route.session_key, route.session_id)
 
     async def _deliver(self, speech, path, seconds, wave):
         """It is made only once. What is tried again is the delivery, with the same key."""

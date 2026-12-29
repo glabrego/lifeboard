@@ -204,3 +204,12 @@ test("finds every suggestion of a message, and not what is covered in them", () 
   expect(items.map(({ texts }) => texts)).toEqual([ texts, [ "E-mails", ...texts ] ])
   expect([ "agua", "entrar conta", "e-mails", "segredo" ].map((query) => search(items, query))).toEqual([ [ 2, 1 ], [ 2, 1 ], [ 1 ], [] ])
 })
+
+test("finds a temporary conversation by its name, and says that it is one", () => {
+  const channels = [ { id: 1, name: "Notas", kind: "channel" }, { id: 2, name: "Como regar uma samambaia", kind: "temporary" } ] as Channel[]
+  const message = (id: number, channel_id: number) => ({ id, channel_id, author: "assistant", text: "Uma vez por semana", state: "done", sent_at: `${TODAY}T15:00:00Z`, questions: [] as Question[], attachments: [] as Attachment[] }) as unknown as Message
+  const items = messageItems([ message(1, 1), message(2, 2) ], channels, TODAY)
+  expect(search(items, "semana")).toEqual([ 2, 1 ])
+  expect(search(items, "samambaia")).toEqual([ 2 ])
+  expect(items.map(({ about }) => about.includes("conversa temporária"))).toEqual([ true, false ])
+})

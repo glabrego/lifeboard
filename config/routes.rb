@@ -14,7 +14,8 @@ Rails.application.routes.draw do
       resources :events, only: %i[ show update ]
       resource :notifications, only: :show
       resource :push_subscription, only: %i[ update destroy ]
-      resources :channels, only: :update do
+      resources :captures, only: :create
+      resources :channels, only: %i[ create update destroy ] do
         resources :messages, only: :create
         put :reading, on: :member
         post :stop, on: :member
@@ -31,7 +32,9 @@ Rails.application.routes.draw do
         resources :attachments, only: :update, param: :key
         put "attachments/:id/transcript", to: "transcripts#update"
         resources :attachments, only: :show
-        resources :channels, only: :update, param: :key
+        resources :channels, only: :update, param: :key do
+          put :title, on: :member
+        end
         resource :commands, only: :update
         resources :questions, only: %i[ update destroy ], param: :key, constraints: { key: /[^\/]+/ }
       end

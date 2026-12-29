@@ -1,7 +1,7 @@
 import { count } from "./coffee"
 import type { Attachment, Message } from "./db"
 
-export const originalUrl = ({ id }: Attachment) => `/api/v1/attachments/${id}/original`
+export const originalUrl = ({ id }: Pick<Attachment, "id">) => `/api/v1/attachments/${id}/original`
 
 // What he recorded, or the spoken version of an answer. There is never more than one.
 export const voiceOf = ({ attachments }: Message) => attachments.find(({ kind }) => kind === "voice")

@@ -1,7 +1,8 @@
 import { flushSync } from "svelte"
+import { wide } from "./wide"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "conversations" | "missing" }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "search" | "device" | "conversations" | "new-conversation" | "missing" }
   | { screen: "coffee" | "workout" | "event" | "conversation", id: number }
   | { screen: "day", date: string }
 
@@ -11,6 +12,7 @@ export function match(path: string): Route {
   if (path === "/treinos") return { screen: "workouts" }
   if (path === "/tarefas") return { screen: "tasks" }
   if (path === "/conversas") return { screen: "conversations" }
+  if (path === "/conversas/nova") return { screen: "new-conversation" }
   if (path === "/busca") return { screen: "search" }
   if (path === "/aparelho") return { screen: "device" }
   const day = path.match(/^\/dias\/(\d{4}-\d\d-\d\d)$/)
@@ -21,6 +23,9 @@ export function match(path: string): Route {
   return item ? { screen: ({ cafes: "coffee", treinos: "workout", conversas: "conversation" } as const)[item[1] as "cafes" | "treinos" | "conversas"], id: Number(item[2]) } : { screen: "missing" }
 }
 
+const inHome = (path: string) => [ "coffees", "coffee", "workouts", "workout" ].includes(match(path).screen)
+const inConversations = (path: string) => [ "conversations", "conversation", "new-conversation" ].includes(match(path).screen)
+
 // Which way the screen moves: into something, or a later day, comes from the
 // right. Unrelated screens only fade.
 export function direction(from: string, to: string): "in" | "out" | "across" {
@@ -29,6 +34,9 @@ export function direction(from: string, to: string): "in" | "out" | "across" {
   // Events are listed with the tasks.
   if (from === "/tarefas" && match(to).screen === "event") return "in"
   if (to === "/tarefas" && match(from).screen === "event") return "out"
+  // Coffees and workouts are opened from the charts of the home.
+  if (from === "/" && inHome(to)) return "in"
+  if (to === "/" && inHome(from)) return "out"
   if (from !== "/" && to.startsWith(`${from}/`)) return "in"
   if (to !== "/" && from.startsWith(`${to}/`)) return "out"
   return "across"
@@ -119,7 +127,9 @@ class Router {
       place()
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
-    if (!animated || still || !document.startViewTransition) return change()
+    // Beside the list only the conversation changes, and the list doesn't move.
+    const beside = wide.current && inConversations(this.path) && inConversations(path)
+    if (!animated || still || beside || !document.startViewTransition) return change()
 
     document.documentElement.dataset.move = direction(this.path, path)
     // Rejects when the animation is skipped, for example because another one

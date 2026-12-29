@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs"
 import { beforeEach, expect, test } from "vitest"
-import { byDay, dayName, keepDraft, oneLine, ordered, readDraft, said, unread, when } from "../src/lib/conversations"
+import { byDay, dayName, inGroups, keepDraft, leaving, losses, oneLine, ordered, readDraft, said, unread, when } from "../src/lib/conversations"
 import type { Attachment, Channel, Message, Question } from "../src/lib/db"
 
 const at = (day: number, hour: number) => new Date(2030, 0, day, hour).toISOString()
 const message = (id: number, sent_at: string, more: Partial<Message> = {}): Message =>
-  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", speech: null, sent_at, questions: [], attachments: [], ...more })
+  ({ id, channel_id: 1, author: "assistant", text: "Oi", state: "done", speech: null, intent: null, sent_at, questions: [], attachments: [], ...more })
 const channel = (read_at: string | null) => ({ id: 1, name: "Notas", position: 1, read_at, working: false }) as Channel
 
 const kept = new Map<string, string>()
@@ -81,4 +81,43 @@ test("keeps the files of a draft, also without text, and reads drafts from befor
   expect(readDraft(1, storage)).toEqual({ text: "", key: "x", files })
   kept.set("lifeboard-draft-1", JSON.stringify({ text: "Oi", key: "y" }))
   expect(readDraft(1, storage)).toEqual({ text: "Oi", key: "y", files: [] })
+})
+
+test("says when a temporary conversation goes away, in whole days rounded up", () => {
+  const sent = at(10, 9), minute = 60000, day = 24 * 60 * minute
+  const after = (time: number) => leaving(sent, Date.parse(sent) + time)
+  expect(after(0)).toBe("some em 7 dias")
+  expect(after(minute)).toBe("some em 7 dias")
+  expect(after(day - 1)).toBe("some em 7 dias")
+  expect(after(day)).toBe("some em 6 dias")
+  expect(after(6 * day - 1)).toBe("some em 2 dias")
+  // The last 24 hours, and until the server deletes it.
+  expect(after(6 * day)).toBe("some hoje")
+  expect(after(7 * day)).toBe("some hoje")
+  expect(after(8 * day)).toBe("some hoje")
+  // The clock of the screen moves once in a minute, and can be behind the server's.
+  expect(after(-minute)).toBe("some em 7 dias")
+})
+
+test("keeps the channels in their order, and the temporary ones by the latest message", () => {
+  const temporary = (id: number) => ({ id, kind: "temporary" }) as Channel
+  const channels = [ { id: 1, kind: "channel" }, temporary(2), { id: 3, kind: "channel" }, temporary(4), temporary(5) ] as Channel[]
+  const messages = Map.groupBy([ message(1, at(9, 8), { channel_id: 1 }), message(2, at(10, 8), { channel_id: 4 }), message(3, at(11, 8), { channel_id: 3 }), message(4, at(12, 8), { channel_id: 2 }), message(5, at(11, 9), { channel_id: 5 }) ], ({ channel_id }) => channel_id)
+  const { lasting, temporaries } = inGroups(channels, messages)
+  expect(lasting.map(({ channel, last }) => [ channel.id, last?.id ])).toEqual([ [ 1, 1 ], [ 3, 3 ] ])
+  expect(temporaries.map(({ channel, last }) => [ channel.id, last?.id ])).toEqual([ [ 2, 4 ], [ 5, 5 ], [ 4, 2 ] ])
+})
+
+test("says what is lost with a channel, in singular too", () => {
+  const messages = (total: number, ...kinds: Attachment["kind"][]) => Array.from({ length: total }, (_, i) =>
+    message(i, at(10, 8), { attachments: i ? [] : kinds.map((kind) => ({ kind }) as Attachment) }))
+  const rest = "daqui e do histórico do Dobby. O que já virou nota, tarefa ou memória continua. Não dá para desfazer."
+  expect(losses(messages(57, "photo", "file", "video"))).toBe(`As 57 mensagens e os 3 arquivos dele somem ${rest}`)
+  expect(losses(messages(1200))).toBe(`As 1.200 mensagens dele somem ${rest}`)
+  expect(losses(messages(2, "photo"))).toBe(`As 2 mensagens e o arquivo dele somem ${rest}`)
+  expect(losses(messages(1, "photo"))).toBe(`A mensagem e o arquivo dele somem ${rest}`)
+  expect(losses(messages(1))).toBe(`A mensagem dele some ${rest}`)
+  // For him a voice is the message itself.
+  expect(losses(messages(1, "voice"))).toBe(`A mensagem dele some ${rest}`)
+  expect(losses([])).toBe("Ele ainda não tem mensagens. Não dá para desfazer.")
 })

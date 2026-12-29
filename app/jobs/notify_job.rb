@@ -13,7 +13,7 @@ class NotifyJob < ApplicationJob
   # With the message that asks, when there is one.
   def perform(channel, asking = nil)
     message = asking || channel.messages.worth_telling.last
-    return if message.nil? || (asking ? asking.over? : channel.working)
+    return if message.nil? || (asking ? asking.over? : channel.busy?)
     # He has just tapped them, or did it somewhere else.
     return if message.suggestions? && message.over?
 

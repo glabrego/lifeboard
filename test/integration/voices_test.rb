@@ -139,6 +139,39 @@ class VoicesTest < ActionDispatch::IntegrationTest
     assert_no_enqueued_jobs
   end
 
+  test "a temporary conversation that starts with a voice gets its name from it" do
+    { "Quais plantas aguentam um **apartamento** sem sol direto na sala?" => "Quais plantas aguentam um apartamento sem sol direto na…", "" => "Áudio" }.each do |heard, name|
+      channel = start_by_voice
+      assert_equal "Áudio", channel.name
+      cursor = Change.maximum(:id)
+      transcribe Attachment.last.id, heard
+      get "/api/v1/changes", params: { epoch: Setting.epoch, since: cursor }
+      assert_equal heard.empty? ? [] : [ name ], response.parsed_body["collections"]["channels"]["saved"].pluck("name")
+      assert_equal name, channel.reload.name
+    end
+
+    # Only from the first message, and it can be understood in a second try.
+    channel, first = Channel.last, Attachment.last.id
+    post "/api/v1/channels/#{channel.id}/messages", params: { text: "", key: "b", attachments: [ record ] }, headers: OWNER, as: :json
+    transcribe Attachment.last.id, "E no quarto"
+    assert_equal "Áudio", channel.reload.name
+    transcribe first, "Plantas"
+    transcribe first, "Plantas de sombra"
+    assert_equal "Plantas", channel.reload.name
+  end
+
+  test "the name that he gave stays, and a channel never gets one from a voice" do
+    channel = start_by_voice
+    patch "/api/v1/channels/#{channel.id}", params: { name: "Jardim" }, headers: OWNER, as: :json
+    transcribe Attachment.last.id, "Regar as plantas"
+    assert_equal "Jardim", channel.reload.name
+
+    @channel.update!(name: "Áudio")
+    say_by_voice
+    transcribe Attachment.last.id, "Regar as plantas"
+    assert_equal "Áudio", @channel.reload.name
+  end
+
   test "only a voice of his is transcribed" do
     say "", attachments: [ upload ]
     record
@@ -367,6 +400,12 @@ class VoicesTest < ActionDispatch::IntegrationTest
       say "", attachments: [ record(**options) ]
       assert_response :created
       confirm messages: [ Message.last.id ] if delivered
+    end
+
+    def start_by_voice
+      post "/api/v1/channels", params: { kind: "temporary", message: { text: "", key: SecureRandom.uuid, attachments: [ record ] } }, headers: OWNER, as: :json
+      assert_response :created
+      Channel.last
     end
 
     def inbox

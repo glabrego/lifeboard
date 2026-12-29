@@ -28,29 +28,34 @@
   }).join("; "))
 </script>
 
-{#if workouts}
+{#if lifeboard.workouts.length}
   <section>
     <h2><a href="/treinos">Movimento</a> <span>{WEEKS} semanas</span></h2>
-    <p class="figure">
-      {whole.format(total("km"))} <small>km em</small> {duration(total("minutes"))}
-    </p>
-    <div class="filter" role="group" aria-label="Medida das barras">
-      <button aria-pressed={measure === "km"} onclick={() => { measure = "km" }}>Distância</button>
-      <button aria-pressed={measure === "minutes"} onclick={() => { measure = "minutes" }}>Tempo</button>
-    </div>
-    <svg class="chart bars" viewBox="0 0 {BARS.width} {BARS.height}" role="img" aria-label="Por semana: {description}">
-      <path d="M0 {BARS.top + BARS.plot + 0.5}H{BARS.width}" />
-      {#each shown as week, i (week.start)}
-        {@render column(week.start, columns[i]!, values[i]!, i)}
-      {/each}
-    </svg>
-    <p class="key">
-      <span class="ride">pedal</span> <span class="other">a pé e outros</span>
-      <em>{measure === "km" ? "km" : "horas"} por semana</em>
-    </p>
-    <p class="about">{count(workouts, "treino", "treinos")} no período.</p>
+    {#if workouts}{@render chart()}{:else}<p class="about">Nenhum treino no período.</p>{/if}
+    <p class="more"><a href="/treinos">Ver todos os treinos ›</a></p>
   </section>
 {/if}
+
+{#snippet chart()}
+  <p class="figure">
+    {whole.format(total("km"))} <small>km em</small> {duration(total("minutes"))}
+  </p>
+  <div class="filter" role="group" aria-label="Medida das barras">
+    <button aria-pressed={measure === "km"} onclick={() => { measure = "km" }}>Distância</button>
+    <button aria-pressed={measure === "minutes"} onclick={() => { measure = "minutes" }}>Tempo</button>
+  </div>
+  <svg class="chart bars" viewBox="0 0 {BARS.width} {BARS.height}" role="img" aria-label="Por semana: {description}">
+    <path d="M0 {BARS.top + BARS.plot + 0.5}H{BARS.width}" />
+    {#each shown as week, i (week.start)}
+      {@render column(week.start, columns[i]!, values[i]!, i)}
+    {/each}
+  </svg>
+  <p class="key">
+    <span class="ride">pedal</span> <span class="other">a pé e outros</span>
+    <em>{measure === "km" ? "km" : "horas"} por semana</em>
+  </p>
+  <p class="about">{count(workouts, "treino", "treinos")} no período.</p>
+{/snippet}
 
 {#snippet column(start: string, bar: typeof columns[number], value: string, i: number)}
   <rect class="ride" x={bar.x} width={bar.width} y={bar.parts[0]!.y} height={bar.parts[0]!.height} />

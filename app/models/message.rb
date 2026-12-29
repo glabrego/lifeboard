@@ -6,6 +6,7 @@ class Message < ApplicationRecord
   AUTHORS = %w[ owner assistant ].freeze
   # His wait until the assistant takes them. The assistant's grow while written.
   STATES = { "owner" => %w[ waiting delivered ], "assistant" => %w[ writing done ] }.freeze
+  INTENTS = %w[ task event ].freeze
   LONGEST = 100_000
   # How long after a message its files can still come. The assistant sends each one
   # by itself, after the text.
@@ -20,6 +21,7 @@ class Message < ApplicationRecord
   validates :author, inclusion: { in: AUTHORS }
   validates :state, inclusion: { in: ->(message) { STATES.fetch(message.author, []) } }
   validates :text, length: { maximum: LONGEST }
+  validates :intent, inclusion: { in: INTENTS }, allow_nil: true
   validates :text, presence: true, if: -> { author == "owner" && attachments.empty? }
   # What he records is the whole message.
   validate(if: -> { author == "owner" && voice }) { errors.add(:attachments, :invalid) if text.present? || attachments.many? }
@@ -28,6 +30,18 @@ class Message < ApplicationRecord
   scope :ended, -> { where(author: "assistant", state: "done").order(:id) }
   scope :worth_telling, -> { ended.where(quiet: false) }
   scope :waiting, -> { where(state: "waiting").order(:id) }
+
+  # A new message interrupts what the assistant is doing, and a capture must not. It waits
+  # until its channel is free, after the other messages there, one at a time. An older
+  # plugin would have a temporary conversation answered with all the powers of the
+  # assistant, so it only goes to one that asks for them.
+  def self.to_deliver(temporary: false)
+    found = waiting.includes(:channel, :attachments).select { |message| temporary || !message.channel.temporary? }
+    said, captured = found.partition { |message| message.intent.nil? }
+    talking = said.map(&:channel_id)
+    captured = captured.uniq(&:channel_id).reject { |message| talking.include?(message.channel_id) || message.channel.taken? }
+    (said + captured).sort_by(&:id)
+  end
 
   def ask(asked)
     transaction do
@@ -76,7 +90,7 @@ class Message < ApplicationRecord
 
   def to_notification = { title: channel.name, body: Preview.of(text.presence || questions.first&.text.to_s).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
-  def to_device = { id:, channel_id:, author:, text:, state:, speech:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
+  def to_device = { id:, channel_id:, author:, text:, state:, speech:, intent:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
 
   private
     # Files without words, right after something that the assistant wrote.

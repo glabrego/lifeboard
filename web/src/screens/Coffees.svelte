@@ -13,6 +13,7 @@
   const problems = $derived(lifeboard.coffees.reduce((sum, coffee) => sum + coffee.problems.length, 0))
 </script>
 
+<a class="back" href="/">Início</a>
 <h1>Cafés</h1>
 
 <section>

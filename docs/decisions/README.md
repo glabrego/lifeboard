@@ -33,3 +33,7 @@ for how these records work.
 | [0026](0026-files-in-conversations.md) | Photos and files in the conversations | Accepted |
 | [0027](0027-suggestions-with-buttons.md) | Suggestions with buttons, which the assistant runs | Accepted |
 | [0028](0028-voice-messages.md) | Voice messages, and answers that can be heard | Accepted |
+| [0029](0029-temporary-conversations.md) | Temporary conversations, answered by an assistant that can't change anything | Accepted |
+| [0030](0030-channels-from-the-screen.md) | Manage the channels, and capture tasks and events, from the screen | Accepted |
+| [0031](0031-larger-screens.md) | Use the width of larger screens, and change the tabs | Accepted |
+| [0032](0032-quick-capture.md) | Capture from any screen, and let the assistant make the task or the event | Accepted |

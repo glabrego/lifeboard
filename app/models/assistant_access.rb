@@ -30,7 +30,7 @@ class AssistantAccess < ApplicationRecord
   # and the voices that it is still making.
   def start_over(running: [], speeches: [])
     Channel.where(working: true).find_each do |channel|
-      channel.settle(channel.messages.ended.last&.id.to_i)
+      channel.receiver.then { |receiver| receiver.settle(receiver.messages.ended.last&.id.to_i) }
       channel.update!(working: false)
     end
     Message.where(state: "writing").find_each { |message| message.update!(state: "done") }

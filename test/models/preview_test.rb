@@ -25,6 +25,10 @@ class PreviewTest < ActiveSupport::TestCase
     end
   end
 
+  test "can be shorter, and leave out what is covered" do
+    assert_equal "Quem é? Uma…", Preview.of("**Quem** é? ||Sirius|| Uma estrela", cover: " ", longest: 15)
+  end
+
   test "ends in a whole word" do
     preview = Preview.of("palavra " * 1000)
     assert_operator preview.size, :<=, 150
