@@ -130,8 +130,8 @@ test("gives lists of files and questions to the messages of a copy made before t
   await old.table("channels").bulkPut([ { id: 1, position: 1 }, { id: 2, position: 2 } ])
   old.close()
   expect(await db.channels.toArray()).toEqual([
-    { id: 1, position: 1, kind: "channel", instructions: null, main: true },
-    { id: 2, position: 2, kind: "channel", instructions: null, main: false }
+    { id: 1, position: 1, kind: "channel", instructions: null, doing: null, main: true },
+    { id: 2, position: 2, kind: "channel", instructions: null, doing: null, main: false }
   ])
   expect(await db.messages.toArray()).toEqual([
     { id: 1, text: "Oi", speech: null, intent: null, attachments: [], questions: [] },

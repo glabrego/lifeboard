@@ -11,7 +11,7 @@ class ChannelsTest < ActionDispatch::IntegrationTest
     id = open_channel(" Receitas  da vó ", instructions: " Com ingredientes e modo de preparo. ")
     assert_response :created
     channel = channels.last
-    assert_equal({ "id" => id, "name" => "Receitas da vó", "position" => 2, "read_at" => nil, "working" => false, "kind" => "channel", "instructions" => "Com ingredientes e modo de preparo.", "main" => false }, channel)
+    assert_equal({ "id" => id, "name" => "Receitas da vó", "position" => 2, "read_at" => nil, "working" => false, "doing" => nil, "kind" => "channel", "instructions" => "Com ingredientes e modo de preparo.", "main" => false }, channel)
     assert_equal [ true, false ], channels.pluck("main")
 
     names = [ "Receitas da vó", "receitas_da_vó", "Receitas da vó 2", "🎂", "日本" ]

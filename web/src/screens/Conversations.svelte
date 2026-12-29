@@ -3,6 +3,7 @@
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { router } from "../lib/router.svelte"
   import ChannelForm from "../parts/ChannelForm.svelte"
+  import Working from "../parts/Working.svelte"
 
   $effect(() => lifeboard.follow())
 
@@ -10,7 +11,6 @@
   const groups = $derived(inGroups(lifeboard.channels, lifeboard.messagesByChannel))
 
   function about({ channel, last }: Listed): string {
-    if (channel.working) return "Dobby está trabalhando…"
     if (!last) return "Nenhuma mensagem ainda"
     return channel.kind === "temporary" ? leaving(last.sent_at, lifeboard.now) : `${last.author === "owner" ? "Você: " : ""}${said(last)}`
   }
@@ -25,7 +25,7 @@
         <a href={path} aria-current={router.path === path ? "page" : undefined}>
           <strong>{channel.name}</strong>
           {#if last}<time datetime={last.sent_at}>{when(last.sent_at, lifeboard.today)}</time>{/if}
-          <p>{about(listed)}</p>
+          <p>{#if channel.working}<Working channel={channel.id} />{:else}{about(listed)}{/if}</p>
           {#if unread}<b><span class="visually-hidden">Não lidas: </span>{unread}</b>{/if}
         </a>
       </li>

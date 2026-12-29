@@ -3,6 +3,7 @@ import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
 import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, type Copy, type Message } from "./db"
+import { doing } from "./doing.svelte"
 import { withEdits, type Appointment } from "./events"
 import { photoDigests } from "./files"
 import { IMAGES, keepImages, type Progress } from "./images"
@@ -80,6 +81,7 @@ class Lifeboard {
       }),
       this.#watch(() => db.transaction("r", db.channels, db.messages, () =>
         Promise.all([ db.channels.toArray(), db.messages.toArray() ])), ([ channels, messages ]) => {
+        doing.follow(channels)
         this.channels = channels.sort((a, b) => a.position - b.position)
         this.messages = messages
       }),

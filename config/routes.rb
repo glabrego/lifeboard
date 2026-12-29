@@ -34,6 +34,7 @@ Rails.application.routes.draw do
         resources :attachments, only: :show
         resources :channels, only: :update, param: :key do
           put :title, on: :member
+          put :doing, on: :member
         end
         resource :commands, only: :update
         resources :questions, only: %i[ update destroy ], param: :key, constraints: { key: /[^\/]+/ }

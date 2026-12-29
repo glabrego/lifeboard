@@ -1131,6 +1131,104 @@ async def check_captures(transport, plugin, owner, channel, feed, received):
     plugin.PAUSE, plugin.STARTING = pause, starting
 
 
+async def check_doing(transport, plugin, feed):
+    """What the tools say of a turn, through Hermes' own hooks, and only the kind of thing they do."""
+    from agent.delegation_context import delegated_child_context
+    from gateway.session_context import clear_session_vars, set_session_vars
+    from hermes_cli.plugins import invoke_hook
+    request, told, plugin.EVERY = transport._request, [], 0.05
+
+    async def follow(method, path, **options):
+        if path.endswith("/doing"):
+            told.append((path, options["json"]))
+        return await request(method, path, **options)
+    transport._request = follow
+
+    def tool(name, status=None, result="{}", chat="notas", platform="lifeboard"):
+        """From another thread, as the tools of a turn."""
+        tokens = set_session_vars(platform=platform, chat_id=chat)
+        about = {"tool_name": name, "args": {"query": "segredo"}, "session_id": "s", "tool_call_id": "c"}
+        invoke_hook("post_tool_call", **about, result=result, status=status) if status else invoke_hook("on_tool_start", **about)
+        clear_session_vars(tokens)
+
+    async def doing():
+        found = next(channel for channel in (await feed())["channels"]["saved"] if channel["name"] == "Notas")
+        return found["working"], found["doing"]
+
+    async def becomes(what):
+        async def there():
+            return await doing() == (True, what)
+        await until(there)
+
+    async def nothing_new():
+        count = len(told)
+        await asyncio.sleep(0.3)
+        assert len(told) == count, told
+
+    # Outside of a turn it doesn't matter.
+    await asyncio.to_thread(tool, "web_search")
+    await nothing_new()
+
+    await transport.processing_started("notas", None)
+    for name in ("web_search", "read_file", "mcp__estufa__find_plants"):
+        await asyncio.to_thread(tool, name)
+        await becomes("searching")
+        # It still reads what it found.
+        await asyncio.to_thread(tool, name, "ok")
+        await nothing_new()
+        await asyncio.to_thread(tool, "terminal")
+        await becomes(None)
+    assert {json.dumps(body) for _, body in told} == {'{"doing": "searching"}', '{"doing": null}'}, told
+
+    # A mistake is only shown when it tries again, and until it works.
+    await asyncio.to_thread(tool, "web_search")
+    await becomes("searching")
+    await asyncio.to_thread(tool, "web_search", "error")
+    await nothing_new()
+    await asyncio.to_thread(tool, "web_search")
+    await becomes("retrying")
+    await asyncio.to_thread(tool, "web_search", "ok")
+    await becomes("searching")
+    await asyncio.to_thread(tool, "web_search")
+    await nothing_new()
+    # This isn't one, whatever its number is.
+    await asyncio.to_thread(tool, "terminal")
+    await becomes(None)
+    await asyncio.to_thread(tool, "terminal", "error", json.dumps({"exit_code": 1, "exit_code_meaning": "No matches found (not an error)"}))
+    await asyncio.to_thread(tool, "terminal", "blocked")
+    await asyncio.to_thread(tool, "terminal")
+    await nothing_new()
+
+    # Neither what is done somewhere else, nor by who works for it in the background.
+    def child():
+        with delegated_child_context("filho"):
+            tool("web_search")
+    await asyncio.to_thread(child)
+    await asyncio.to_thread(tool, "web_search", chat="blog")
+    await asyncio.to_thread(tool, "web_search", platform="discord")
+    await nothing_new()
+
+    # Many at once are told as one.
+    count = len(told)
+    for name in ("web_search", "terminal") * 20 + ("web_search",):
+        await asyncio.to_thread(tool, name)
+    await becomes("searching")
+    assert len(told) - count < 20, len(told) - count
+
+    # The next turn starts without anything, a failure of this one included.
+    await asyncio.to_thread(tool, "web_search", "error")
+    await transport.processing_finished("notas", None, "success")
+    assert await doing() == (False, None)
+    await transport.processing_started("notas", None)
+    await nothing_new()
+    assert await doing() == (True, None)
+    await asyncio.to_thread(tool, "web_search")
+    await becomes("searching")
+    await transport.processing_finished("notas", None, "success")
+    assert not transport.showing, transport.showing
+    transport._request = request
+
+
 async def refused(plugin, feed, opened):
     """He is told in the conversation, once, and the message doesn't come again."""
     async def told():
@@ -1641,6 +1739,7 @@ async def main():
         await check_voices(transport, plugin, adapter, owner, channel["id"], feed, received, restart)
         await check_actions(transport, plugin, owner, channel["id"], feed, received, restart)
         await check_captures(transport, plugin, owner, channel["id"], feed, received)
+        await check_doing(transport, plugin, feed)
         assert not failures, failures
         await transport.disconnect()
         await check_temporary(platform, plugin, owner, feed)

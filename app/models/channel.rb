@@ -7,6 +7,8 @@ class Channel < ApplicationRecord
   class Main < StandardError; end
 
   KINDS = %w[ channel temporary ].freeze
+  # What the assistant can be doing that is worth telling. Anything else is only work.
+  DOING = %w[ searching retrying ].freeze
   LONGEST_NAME = 60
   LONGEST_INSTRUCTIONS = 4000
   # The key of the channel that gets what he captures.
@@ -28,9 +30,11 @@ class Channel < ApplicationRecord
   # The ones from before this limit can still work.
   validates :name, length: { maximum: LONGEST_NAME }, if: :name_changed?
   validates :kind, inclusion: { in: KINDS }
+  validates :doing, inclusion: { in: DOING }, allow_nil: true
   validates :instructions, length: { maximum: LONGEST_INSTRUCTIONS }
   validates :instructions, absence: true, if: :temporary?
 
+  before_save { self.doing = nil unless working }
   # What the assistant does in a deleted channel shows in the main one.
   after_save(if: :deleted_at) { Change.record(receiver) if saved_change_to_working? }
   before_create { self.position ||= Channel.maximum(:position).to_i + 1 }
@@ -111,6 +115,9 @@ class Channel < ApplicationRecord
     update!(name: title) if title.present? && untitled?
   end
 
+  # This can arrive after the end of the turn, and then it doesn't matter anymore.
+  def show(doing) = (update!(doing:) if working)
+
   def receiver = deleted_at ? Channel.main : self
 
   # Whether a message now could interrupt the assistant. What it says ends the doubt.
@@ -159,5 +166,5 @@ class Channel < ApplicationRecord
     answer.ask_for_speech if answer&.can_be_spoken?(Message::MOST_BY_ITSELF) && answer.speech.nil? && answer.voice.nil?
   end
 
-  def to_device = { id:, name:, position:, read_at: read_at&.iso8601(3), working: busy?, kind:, instructions:, main: main? }
+  def to_device = { id:, name:, position:, read_at: read_at&.iso8601(3), working: busy?, doing:, kind:, instructions:, main: main? }
 end

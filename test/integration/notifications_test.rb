@@ -348,7 +348,7 @@ class NotificationsTest < ActionDispatch::IntegrationTest
     @channel.settle(10)
     patch "/api/v1/channels/#{@channel.id}", params: { notifies: false }, headers: OWNER, as: :json
     assert_equal before, Change.maximum(:id)
-    assert_equal %i[ id name position read_at working kind instructions main ], @channel.reload.to_device.keys
+    assert_equal %i[ id name position read_at working doing kind instructions main ], @channel.reload.to_device.keys
   end
 
   test "the log has no address, key or text of a message" do

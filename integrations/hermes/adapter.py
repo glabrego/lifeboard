@@ -103,6 +103,17 @@ COVERED = re.compile(r"\|\|.+?\|\|")
 WORDS = 3
 GREETINGS = ("friendly greeting", "saudação")
 ANSWER_READ = 600
+# The tools that look for something: on the web, in files or in what it remembers. Some have two names.
+SEARCHES = {
+    "web_search", "web_extract", "x_search", "read_file", "search_files", "session_search", "chat_history_lookup", "skill_view", "skills_list",
+    "hindsight_recall", "hindsight_reflect", "hindsight_search_pages", "hindsight_read_page", "hindsight_list_pages"
+}
+# And the ones of other services, by their verb.
+SEARCHES_THERE = re.compile(r"mcp__.+__(?:find|fetch|get|list|read|search)(?:_.+)?")
+# Seconds between two news of what it is doing, because each one goes to all the devices.
+EVERY = 1
+# The ones connected now, for the hooks, which Hermes calls without saying which.
+TRANSPORTS = set()
 # Transcripts that Hermes may still repeat in the conversation.
 ECHOES = 20
 # Seconds to make the audio of an answer, and to measure it.
@@ -206,6 +217,30 @@ def available_commands():
         if not is_command_on_input(name):
             offer(name, "skill", skill.get("description"))
     return commands
+
+
+def here():
+    """The channel of the turn that is using a tool, or None when it isn't one of these, or is of a helper that
+    works in the background."""
+    from agent.delegation_context import is_delegated_child_context
+    from gateway.session_context import get_session_env
+    if get_session_env("HERMES_SESSION_PLATFORM") != NAME or is_delegated_child_context():
+        return None
+    return get_session_env("HERMES_SESSION_CHAT_ID") or None
+
+
+def tool_started(tool_name="", **_):
+    if channel := here():
+        for transport in tuple(TRANSPORTS):
+            transport.loop.call_soon_threadsafe(transport.tool_started, channel, tool_name)
+
+
+def tool_finished(tool_name="", status="", result=None, **_):
+    # Hermes takes every number that isn't zero for a failure, but it also says when it isn't one.
+    failed = status == "error" and "not an error)" not in str(result)
+    if (status == "ok" or failed) and (channel := here()):
+        for transport in tuple(TRANSPORTS):
+            transport.loop.call_soon_threadsafe(transport.tool_finished, channel, tool_name, failed)
 
 
 def running_gateway():
@@ -375,10 +410,17 @@ class LifeboardTransport:
         self.shown_only = set()
         self.answers = {}
         self.naming = {}
+        # What it is doing in each turn, the work of telling it, and the tools that failed and didn't work since.
+        self.loop = None
+        self.doing = {}
+        self.showing = {}
+        self.failed = {}
 
     async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None, authorized=None):
         self.authorized = authorized
+        self.loop = asyncio.get_running_loop()
         await self._start_over()
+        TRANSPORTS.add(self)
         self.listener = asyncio.create_task(self._listen(dispatch, report_failure, report_status))
         self.teller = asyncio.create_task(self._tell_commands())
         self.runner = asyncio.create_task(self._run_actions())
@@ -387,7 +429,8 @@ class LifeboardTransport:
         return True
 
     async def disconnect(self):
-        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker, self.forgetter, *self.naming.values()) if task]
+        TRANSPORTS.discard(self)
+        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker, self.forgetter, *self.naming.values(), *self.showing.values()) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -507,6 +550,10 @@ class LifeboardTransport:
 
     async def processing_finished(self, chat_id, message_id, outcome):
         self.turns.discard(chat_id)
+        self.doing.pop(chat_id, None)
+        self.failed.pop(chat_id, None)
+        if showing := self.showing.pop(chat_id, None):
+            showing.cancel()
         # The next one in this channel starts from here.
         for sent in self.sent.values():
             if sent.channel == chat_id:
@@ -521,6 +568,40 @@ class LifeboardTransport:
         # Nobody waits for these answers anymore.
         for key in [key for key, (channel, _) in self.questions.items() if channel == chat_id]:
             await self._close(key)
+
+    def tool_started(self, channel, tool):
+        if channel not in self.turns:
+            return
+        searches = tool in SEARCHES or SEARCHES_THERE.fullmatch(tool)
+        # The same tool again, after it failed.
+        self._show(channel, "retrying" if tool in self.failed.get(channel, ()) else "searching" if searches else None)
+
+    def tool_finished(self, channel, tool, failed):
+        if channel not in self.turns:
+            return
+        tools = self.failed.setdefault(channel, set())
+        if failed:
+            tools.add(tool)
+        elif tool in tools:
+            tools.discard(tool)
+            self.tool_started(channel, tool)
+
+    def _show(self, channel, doing):
+        """It stays until the next tool, because after a search comes reading what was found."""
+        if self.doing.get(channel) == doing:
+            return
+        self.doing[channel] = doing
+        if channel not in self.showing:
+            self.showing[channel] = asyncio.create_task(self._tell_doing(channel))
+
+    async def _tell_doing(self, channel):
+        """Only the kind of thing, and never the tool or what it was asked. If one is lost, the next one comes."""
+        told = ...
+        while (doing := self.doing.get(channel)) != told:
+            await self._write("PUT", f"/api/v1/assistant/channels/{channel}/doing", {"doing": doing})
+            told = doing
+            await asyncio.sleep(EVERY)
+        self.showing.pop(channel, None)
 
     async def _start_over(self):
         # Lifeboard takes for interrupted what isn't in this list.
@@ -1104,6 +1185,8 @@ def from_environment():
 
 
 def register(ctx):
+    ctx.register_hook("on_tool_start", tool_started)
+    ctx.register_hook("post_tool_call", tool_finished)
     ctx.register_platform(
         name=NAME, label="Lifeboard", adapter_factory=AdapterFactory(NAME, LifeboardTransport, cards=True),
         check_fn=lambda: True, validate_config=configured, is_connected=configured, required_env=["LIFEBOARD_CHAT_TOKEN"],

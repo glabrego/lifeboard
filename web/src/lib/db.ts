@@ -139,6 +139,8 @@ export interface Channel {
   position: number
   read_at: string | null
   working: boolean
+  // What the assistant is doing, when that is known.
+  doing: "searching" | "retrying" | null
   kind: "channel" | "temporary"
   // What the assistant follows in this channel.
   instructions: string | null
@@ -216,7 +218,7 @@ export interface Copy {
 }
 
 // The shape of the data. Raise it together with ChangeFeed::SCHEMA.
-export const SCHEMA = 11
+export const SCHEMA = 12
 
 export type Database = Dexie & {
   days: EntityTable<Day, "id">
@@ -256,6 +258,7 @@ export function openDatabase(name = "lifeboard"): Database {
     await change.table("channels").toCollection().modify((channel) => { Object.assign(channel, { kind: "channel", instructions: null, main: channel.position === 1 }) })
     await change.table("messages").toCollection().modify({ intent: null })
   })
+  db.version(11).stores({}).upgrade((change) => change.table("channels").toCollection().modify({ doing: null }))
   return db
 }
 

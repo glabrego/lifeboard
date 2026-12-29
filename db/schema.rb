@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_235500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_010000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -99,6 +99,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_235500) do
     t.text "instructions"
     t.datetime "deleted_at"
     t.datetime "forgotten_at"
+    t.string "doing"
     t.index ["key"], name: "index_channels_on_key", unique: true
   end
 

@@ -8,6 +8,12 @@ class Api::V1::Assistant::ChannelsController < Api::V1::Assistant::BaseControlle
     head :no_content
   end
 
+  # What it is doing in the turn that is going on.
+  def doing
+    Channel.transaction { Channel.addressed(params[:key]).show(params[:doing].presence) }
+    head :no_content
+  end
+
   # What a temporary conversation is about.
   def title
     Channel.transaction { Channel.addressed(params[:key]).entitle(params[:title].to_s) }

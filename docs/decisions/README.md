@@ -37,3 +37,4 @@ for how these records work.
 | [0030](0030-channels-from-the-screen.md) | Manage the channels, and capture tasks and events, from the screen | Accepted |
 | [0031](0031-larger-screens.md) | Use the width of larger screens, and change the tabs | Accepted |
 | [0032](0032-quick-capture.md) | Capture from any screen, and let the assistant make the task or the event | Accepted |
+| [0033](0033-what-the-assistant-is-doing.md) | Say what the assistant is doing with changing phrases | Accepted |

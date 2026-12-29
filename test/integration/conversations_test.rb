@@ -78,6 +78,49 @@ class ConversationsTest < ActionDispatch::IntegrationTest
     assert_empty inbox["stops"]
   end
 
+  test "shows what the assistant is doing, only while it works" do
+    channel = Channel.find_by!(key: "notas")
+    doing = lambda do |what|
+      put "/api/v1/assistant/channels/notas/doing", params: { doing: what }, headers: @token, as: :json
+      response.status
+    end
+    working = lambda do |now|
+      patch "/api/v1/assistant/channels/notas", params: { working: now }, headers: @token, as: :json
+      assert_response :no_content
+    end
+    shown = -> { channel.reload.to_device.slice(:working, :doing).values }
+
+    # Late news never say that it is working.
+    assert_equal 204, doing.("searching")
+    assert_equal [ false, nil ], shown.()
+
+    working.(true)
+    assert_equal [ true, nil ], shown.()
+    assert_equal 204, doing.("searching")
+    assert_equal [ true, "searching" ], shown.()
+    # Said again, as it is while it types.
+    working.(true)
+    assert_equal [ true, "searching" ], shown.()
+    changes = Change.count
+    doing.("searching")
+    assert_equal changes, Change.count
+    assert_equal 422, doing.("web_search: a doença do vizinho")
+    assert_equal 204, doing.("retrying")
+    assert_equal [ true, "retrying" ], shown.()
+    doing.(nil)
+    assert_equal [ true, nil ], shown.()
+
+    doing.("retrying")
+    working.(false)
+    assert_equal [ false, nil ], shown.()
+    working.(true)
+    assert_equal [ true, nil ], shown.()
+    put "/api/v1/assistant/channels/nada/doing", params: { doing: "searching" }, headers: @token, as: :json
+    assert_response :not_found
+    put "/api/v1/assistant/channels/notas/doing", params: { doing: "searching" }, as: :json
+    assert_response :forbidden
+  end
+
   test "shows when the assistant is working and whether it is there" do
     assert_not feed["assistant"]["online"]
     inbox
