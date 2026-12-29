@@ -13,6 +13,7 @@
   import CommandList from "../parts/CommandList.svelte"
   import DeleteChannel from "../parts/DeleteChannel.svelte"
   import RecordingBar from "../parts/RecordingBar.svelte"
+  import Working from "../parts/Working.svelte"
 
   // The first message of a conversation that doesn't exist yet is sent in another way.
   let { channel, post }: { channel: Channel, post?: Post } = $props()
@@ -242,7 +243,7 @@
     {:else}
       {#if !temporary}<p class="about">Nenhuma mensagem ainda. O que você escrever aqui chega ao Dobby.</p>{/if}
     {/each}
-    {#if channel.working}<p class="working" role="status">Dobby está trabalhando<i></i></p>{/if}
+    {#if channel.working}<p class="working" role="status"><Working channel={id} /><i></i></p>{/if}
   </div>
   <form onsubmit={(event) => { event.preventDefault(); if (voice.active) sendVoice(); else if (records) record(); else send() }}>
     {#if problem}<p class="problem" role="alert">{problem}</p>

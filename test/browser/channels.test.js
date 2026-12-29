@@ -341,7 +341,7 @@ for (const type of [ chromium, webkit ]) {
       await shot("14-list")
       await onTablet("14-list")
       await call("PATCH", `channels/${temporary}`, { working: true })
-      await eventually(async () => (await about())[0] === "Dobby está trabalhando…")
+      await eventually(async () => /^Dobby está trabalhando\s*Dobby .+…$/.test((await about())[0]))
       await shot("15-list-working")
       await call("PATCH", `channels/${temporary}`, { working: false })
 

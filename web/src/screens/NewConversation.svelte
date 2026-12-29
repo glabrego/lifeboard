@@ -8,7 +8,7 @@
   import { router } from "../lib/router.svelte"
   import Conversation from "./Conversation.svelte"
 
-  const channel: Channel = { id: NEW, name: "Nova conversa", kind: "temporary", position: 0, read_at: null, working: false, instructions: null, main: false }
+  const channel: Channel = { id: NEW, name: "Nova conversa", kind: "temporary", position: 0, read_at: null, working: false, doing: null, instructions: null, main: false }
 
   // The first message creates the conversation, so an empty one never exists.
   const create: Post = async (message) => {
