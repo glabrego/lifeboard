@@ -120,9 +120,11 @@ for (const type of [ chromium, webkit ]) {
       const changed = readFileSync(garden, "utf8").replace("Colher 🔽", "Colher ⏫")
       writeFileSync(garden, changed)
       await dialog.getByRole("button", { name: /^Amanhã/ }).click()
-      await page.getByRole("alert").getByText("mudou no Obsidian").first().waitFor()
+      // The new priority takes it to another place, and the reason has to go with it.
+      await dialog.waitFor({ state: "detached" })
+      await page.waitForTimeout(1500)
+      assert.equal(await page.getByRole("alert").getByText("mudou no Obsidian").count(), 1)
       assert.equal(readFileSync(garden, "utf8"), changed)
-      if (await dialog.count()) await page.keyboard.press("Escape")
 
       // The project has everything, also without a date or too far.
       await page.locator(".area h3").getByRole("link", { name: "Horta" }).first().click()
