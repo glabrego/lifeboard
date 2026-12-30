@@ -351,7 +351,7 @@ for (const type of [ chromium, webkit ]) {
       await page.locator(".results a", { hasText: "conversa temporária · Samambaia" }).waitFor()
       await shot("16-search")
       await page.goto(`${URL}/aparelho`)
-      const switches = page.getByRole("switch")
+      const switches = page.locator("section", { hasText: "Canais que avisam" }).getByRole("switch")
       await switches.first().waitFor()
       assert.equal(await switches.count(), 2)
       await page.getByText("Canais que avisam").scrollIntoViewIfNeeded()

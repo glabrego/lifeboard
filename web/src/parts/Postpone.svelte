@@ -20,14 +20,21 @@
     sending = true
     problem = ""
     completion.news = ""
+    completion.problems.delete(id)
     try {
       await lifeboard.change("PATCH", `/api/v1/tasks/${id}`, { due_on: date })
       completion.news = `Para ${dayName(date, today)}: ${name}`
       close()
     } catch (error) {
-      problem = reason(error)
-      // The server has just read the note again.
-      if (error instanceof Refused) lifeboard.refresh()
+      if (!(error instanceof Refused)) {
+        problem = reason(error)
+        return
+      }
+      // The server has just read the note again. The task can go to another list, and
+      // this would close with the reason in it.
+      completion.problems.set(id, { name, message: reason(error) })
+      close()
+      lifeboard.refresh()
     } finally {
       sending = false
     }

@@ -131,7 +131,7 @@ for (const type of [ chromium, webkit ]) {
       await page.getByRole("heading", { name: "Notas" }).tap()
       await list.waitFor({ state: "detached" })
 
-      // On a phone Enter starts a new line, as always.
+      // On a phone no command is marked, so Enter starts a new line.
       await field.fill("")
       await field.pressSequentially("/st")
       await list.waitFor()
@@ -199,12 +199,12 @@ for (const type of [ chromium, webkit ]) {
         assert.equal(await composing("ArrowDown", { isComposing: true }), false)
         assert.deepEqual([ await field.inputValue(), await marked(), await sent() ], [ "/sta", "/status", [] ])
 
-        // A whole command is sent by Enter, by any of its names.
+        // A whole command isn't chosen again. It is sent, by any of its names.
         for (const text of [ "/status", "/reset" ]) {
           await field.fill("")
           await field.pressSequentially(text)
           await list.waitFor()
-          await field.press("Enter")
+          await field.press("Meta+Enter")
           await eventually(async () => await field.inputValue() === "")
           assert.equal((await sent()).at(-1), text)
           assert.equal(await list.count(), 0)

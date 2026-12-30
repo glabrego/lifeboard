@@ -52,8 +52,12 @@ for (const type of [ chromium, webkit ]) {
       const text = (value) => page.getByText(value, { exact: true })
 
       await dobby.call("GET", "inbox")
-      await field.fill("Anota um café\nàs 8h")
-      await page.getByRole("button", { name: "Enviar" }).click()
+      // Enter starts a new line, and with Command it sends.
+      await field.fill("Anota um café")
+      await field.press("Enter")
+      await field.pressSequentially("às 8h")
+      await field.press("Meta+Enter", { timeout: 5000 })
+      await eventually(async () => await field.inputValue() === "", 3000)
       const [ message ] = await dobby.next("messages")
       assert.deepEqual([ message.channel, message.text ], [ "notas", "Anota um café\nàs 8h" ])
       await eventually(async () => await field.inputValue() === "", 3000)
@@ -100,6 +104,34 @@ for (const type of [ chromium, webkit ]) {
       await page.getByRole("searchbox").fill("registrado")
       await page.locator(".results a", { hasText: "Registrado" }).click()
       await page.locator(`#message-${id}.revealed`).waitFor()
+
+      // The other way around, only on this device, also after opening it again.
+      const choice = page.getByRole("switch", { name: "Enviar com Enter" })
+      const back = page.url()
+      await page.goto(`${URL}/aparelho`)
+      await page.getByText("Enter pula a linha, e ⌘ + Enter envia.").waitFor()
+      assert.equal(await choice.isChecked(), false)
+      await choice.click()
+      await page.getByText("Enter envia, e Shift + Enter pula a linha.").waitFor()
+      if (process.env.SHOTS) for (const colorScheme of [ "light", "dark" ]) {
+        await page.emulateMedia({ colorScheme })
+        await page.waitForTimeout(400)
+        await page.locator("section", { has: choice }).scrollIntoViewIfNeeded()
+        await page.screenshot({ path: join(process.env.SHOTS, `${type.name()}-choice-${colorScheme}.png`) })
+      }
+      await page.goto(back)
+      await field.fill("Leite")
+      await field.press("Shift+Enter")
+      await field.pressSequentially("Pão")
+      await field.press("Enter")
+      assert.equal((await dobby.next("messages"))[0].text, "Leite\nPão")
+      await page.goto(`${URL}/aparelho`)
+      await choice.click()
+      await page.goto(back)
+      await field.fill("Ovos")
+      await field.press("Enter")
+      assert.equal(await field.inputValue(), "Ovos\n")
+      await field.fill("")
 
       // Without a connection everything can be read, and what he writes is kept.
       await stop()

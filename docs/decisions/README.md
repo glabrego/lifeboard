@@ -42,3 +42,4 @@ for how these records work.
 | [0035](0035-calendar-that-follows-the-list.md) | Fold the month into a week that follows the list of days | Accepted |
 | [0036](0036-what-to-do-next.md) | Start the tasks with what to do next | Accepted |
 | [0037](0037-postpone-and-create-tasks.md) | Postpone and create tasks in the vault | Accepted |
+| [0038](0038-command-enter-sends.md) | Send with Command and Enter | Accepted |
