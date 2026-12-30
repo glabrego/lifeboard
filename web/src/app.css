@@ -247,6 +247,8 @@ a.button:active { opacity: .55; }
 .area h4 a::after { content: " ›"; }
 .area [aria-current] { color: var(--signal); }
 .switch { display: flex; align-items: center; justify-content: space-between; min-height: 3.25rem; border-top: 1px solid var(--hair); font-size: .9375rem; cursor: pointer; }
+h2 + .switch { min-height: 2.75rem; border-top: 0; }
+.switch + .about { margin-top: .25rem; }
 .switch input { appearance: none; flex: none; width: 2.9rem; height: 1.7rem; padding: .15rem; border-radius: 99px; background: var(--soft); cursor: pointer; transition: background .2s; }
 .switch input::before { content: ""; display: block; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--paper); transition: translate .2s; }
 .switch input:checked { background: var(--ink); }

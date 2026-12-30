@@ -1,6 +1,6 @@
 # 0025. Offer the commands of the assistant while he types
 
-- Status: Accepted
+- Status: Accepted, amended by [0038](0038-command-enter-sends.md)
 - Date: 2026-12-28
 
 ## Context

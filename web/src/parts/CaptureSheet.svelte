@@ -3,6 +3,7 @@
   import { capture, type Place } from "../lib/capture.svelte"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import { router } from "../lib/router.svelte"
+  import { writing } from "../lib/writing.svelte"
   import ChosenFiles from "./ChosenFiles.svelte"
   import RecordingBar from "./RecordingBar.svelte"
   import Voice from "./Voice.svelte"
@@ -90,6 +91,13 @@
   function submit() {
     if (!started && !voice.active) return field.focus()
     capture.send()
+  }
+
+  function pressed(event: KeyboardEvent) {
+    if (!writing.sends(event)) return
+    event.preventDefault()
+    // As the button, which waits for the files.
+    if (!coming) submit()
   }
 
   // They arrive as they are, as in a conversation.
@@ -182,7 +190,7 @@
     </header>
     <div class="capture-body">
       <div class="capture-box" bind:this={box}>
-        <textarea bind:this={field} bind:value={draft.text} hidden={voice.active} readonly={capture.sending} oninput={typed} onpaste={pasted} rows="2" placeholder="O que você quer guardar ou perguntar?" aria-label="O que você quer guardar ou perguntar?" maxlength="100000"></textarea>
+        <textarea bind:this={field} bind:value={draft.text} hidden={voice.active} readonly={capture.sending} oninput={typed} onpaste={pasted} onkeydown={pressed} rows="2" placeholder="O que você quer guardar ou perguntar?" aria-label="O que você quer guardar ou perguntar?" maxlength="100000"></textarea>
         {#if voice.upload && recorded}
           <Voice file={{ id: 0, original: true, ...voice.upload.voice! }} src={recorded} />
         {:else if voice.active}

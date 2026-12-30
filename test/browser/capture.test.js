@@ -288,7 +288,7 @@ for (const type of [ chromium, webkit ]) {
       await show()
       await field.fill("Dentista")
       await place("Evento").tap()
-      await go.tap()
+      await field.press("Meta+Enter")
       await toast.getByText("Dobby está criando o evento…").waitFor()
       await take()
       await working(true)

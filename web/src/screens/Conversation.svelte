@@ -6,6 +6,7 @@
   import { draftOf } from "../lib/draft.svelte"
   import { lifeboard } from "../lib/lifeboard.svelte"
   import type { Post } from "../lib/recording.svelte"
+  import { writing } from "../lib/writing.svelte"
   import Bubble from "../parts/Bubble.svelte"
   import ChannelForm from "../parts/ChannelForm.svelte"
   import ChannelMenu from "../parts/ChannelMenu.svelte"
@@ -217,10 +218,8 @@
     try { await request("POST", `/api/v1/channels/${id}/stop`) } catch (error) { problem = explain(error) } finally { stopping = false }
   }
 
-  // With a real keyboard Enter sends. On a phone it starts a new line.
   function pressed(event: KeyboardEvent) {
-    if (commands?.pressed(event)) return
-    if (event.key !== "Enter" || event.shiftKey || event.isComposing || !matchMedia("(hover: hover) and (pointer: fine)").matches) return
+    if (commands?.pressed(event) || !writing.sends(event)) return
     event.preventDefault()
     send()
   }
