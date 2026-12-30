@@ -115,7 +115,30 @@ class Vault::TaskWriterTest < ActiveSupport::TestCase
     assert_refused(:unsupported_task) { reopen("#{HEAD}- [x] Regar\n", known("- [x] Regar")) }
   end
 
+  test "postpones a task and changes only its date" do
+    assert_postpones "- [ ] Podar ⏫ 📅 2030-01-09 #casa ^abc  ", "- [ ] Podar ⏫ 📅 2030-01-14 #casa ^abc  "
+    assert_postpones "- [ ] Podar ⏳ 2030-01-08 📅️ 2030-01-09\n  Só os galhos secos.", "- [ ] Podar ⏳ 2030-01-08 📅️ 2030-01-14\n  Só os galhos secos."
+    assert_postpones "- [ ] Sem  data #casa ^abc", "- [ ] Sem  data #casa 📅 2030-01-14 ^abc"
+    assert_postpones "- [ ] Quebrada 📅 2030-13-40", "- [ ] Quebrada 📅 2030-01-14"
+  end
+
+  test "doesn't postpone routines, what is done or what has two dates" do
+    [ "- [ ] Regar 🔁 every day 📅 2030-01-10", "- [ ] Regar 🔁 every weekday 📅 2030-01-10", "- [x] Regar 📅 2030-01-10 ✅ 2030-01-10",
+      "- [-] Regar 📅 2030-01-10", "- [/] Regar", "- [ ] Regar 📅 2030-01-10 📅 2030-01-11" ].each do |line|
+      assert_refused(:unsupported_task, line) { postpone("#{HEAD}#{line}\n") }
+    end
+    assert_refused(:changed_in_vault) { postpone("#{HEAD}- [ ] Regar 📅 2030-01-11\n", known("- [ ] Regar 📅 2030-01-10")) }
+  end
+
   private
+    def assert_postpones(line, result)
+      note = "#{HEAD}- [ ] Antes 📅 2030-01-09\n#{line}\n- [ ] Depois#{TAIL}"
+      assert_equal note.sub(line) { result }.b, postpone(note, known(line)).b
+      assert_equal note.sub(line) { result }.gsub("\n", "\r\n").b, postpone(note.gsub("\n", "\r\n"), known(line)).b
+    end
+
+    def postpone(note, task = tasks(note).last) = Vault::TaskWriter.new(note, task).postpone(to: Date.new(2030, 1, 14))
+
     # The last task of the lines, among others, and with its end of line.
     def assert_completes(line, *result)
       note = "#{HEAD}- [ ] Antes 📅 2030-01-09\n#{line}\n- [ ] Depois#{TAIL}"

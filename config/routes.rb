@@ -4,7 +4,8 @@ Rails.application.routes.draw do
   namespace :api, defaults: { format: :json } do
     namespace :v1 do
       resources :changes, only: :index
-      resources(:tasks, only: []) { resource :completion, only: %i[ create destroy ] }
+      resources(:tasks, only: :update) { resource :completion, only: %i[ create destroy ] }
+      resources(:projects, only: []) { resources :tasks, only: :create }
       resource :google, only: %i[ show update destroy ], controller: "google" do
         post :authorize
         post :read

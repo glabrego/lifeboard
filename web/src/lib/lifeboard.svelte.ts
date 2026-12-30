@@ -2,7 +2,7 @@ import { liveQuery } from "dexie"
 import { send, Unreachable, type Method } from "./api"
 import { inOrder } from "./coffee"
 import { isoDate } from "./dates"
-import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, type Copy, type Message } from "./db"
+import { clearDatabase, db, type Brew, type Channel, type Coffee, type Command, type Copy, type Message, type Project } from "./db"
 import { doing } from "./doing.svelte"
 import { withEdits, type Appointment } from "./events"
 import { photoDigests } from "./files"
@@ -24,6 +24,7 @@ class Lifeboard {
   days = $state.raw<LogDay[]>([])
   coffees = $state.raw<Coffee[]>([])
   brews = $state.raw<Brew[]>([])
+  projects = $state.raw<Project[]>([])
   tasks = $state.raw<ProjectTask[]>([])
   events = $state.raw<Appointment[]>([])
   channels = $state.raw<Channel[]>([])
@@ -73,6 +74,7 @@ class Lifeboard {
       }),
       this.#watch(() => db.transaction("r", db.projects, db.tasks, () =>
         Promise.all([ db.projects.toArray(), db.tasks.toArray() ])), ([ projects, tasks ]) => {
+        this.projects = projects.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
         this.tasks = withProjects(tasks, projects)
       }),
       this.#watch(() => db.transaction("r", db.calendars, db.events, db.event_edits, () =>

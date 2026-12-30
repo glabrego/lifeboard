@@ -10,7 +10,7 @@ import { dir, errorsIn, eventually, iso, isoTomorrow, isoYesterday, OWNER, serve
 const file = join(dir, "vault/References/Horta.md")
 const read = () => readFileSync(file, "utf8")
 const NOTE = [
-  "---", "type: area", "updated-at: 2030-01-01 08:00", "---", "", `- [ ] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso}`, "  Só de manhã.",
+  "---", "type: area", "updated-at: 2030-01-01 08:00", "---", "", "## Tarefas", "", `- [ ] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso}`, "  Só de manhã.",
   `- [ ] Colher 🔁 every day when done 📅 ${isoYesterday}`, `- [ ] Adubar 🔁 every weekday 📅 ${iso}`, `- [ ] Semear 📅 ${isoTomorrow}`,
   `- [x] Plantar ✅ ${isoYesterday}`, "", "Fim  "
 ].join("\n")
@@ -29,6 +29,7 @@ for (const browserType of [ chromium, webkit ]) {
       const list = (name) => page.locator("section", { has: page.getByRole("heading", { name }) })
       const button = (name) => page.getByRole("button", { name })
       const leaves = (name, text) => list(name).getByText(text).waitFor({ state: "detached" })
+      const soon = page.locator("details", { hasText: "Próximos 7 dias" })
 
       await page.goto(`${URL}/tarefas`)
       await button("Concluir Regar as plantas").waitFor()
@@ -46,7 +47,7 @@ for (const browserType of [ chromium, webkit ]) {
       await button("Concluir Regar as plantas").dblclick()
       assert.equal(await button("Concluir Regar as plantas").getAttribute("aria-busy"), "true")
       await button("Reabrir Regar as plantas").waitFor()
-      await leaves(/^Hoje/, "Regar")
+      await page.locator(".next").waitFor({ state: "detached" })
       assert.equal(requests, 1)
       await context.unroute("**/completion")
       assert.equal(read(), NOTE.replace(`- [ ] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso}`, `- [x] Regar as [[Plantas|plantas]] #casa 🔼 📅 ${iso} ✅ ${iso}`))
@@ -56,7 +57,7 @@ for (const browserType of [ chromium, webkit ]) {
       await button("Reabrir Regar as plantas").focus()
       await page.keyboard.press("Enter")
       await button("Concluir Regar as plantas").waitFor()
-      await eventually(() => page.evaluate(() => document.activeElement.getAttribute("aria-label") === "Concluir"))
+      await eventually(() => page.evaluate(() => document.activeElement.getAttribute("aria-label")?.startsWith("Concluir Regar")))
       assert.equal(read(), NOTE)
 
       // A routine leaves its next occurrence above, which isn't for today.
@@ -82,9 +83,10 @@ for (const browserType of [ chromium, webkit ]) {
       // A rule it doesn't know isn't guessed, and what is due later can be done now.
       await button("Concluir Adubar").click()
       await list(/^Rotinas/).getByRole("alert").getByText("não sabe calcular a próxima data").waitFor()
+      await soon.locator("summary").click()
       await button("Concluir Semear").click()
       await button("Reabrir Semear").click()
-      await list(/^Próximos/).getByRole("button", { name: "Concluir Semear" }).waitFor()
+      await soon.getByRole("button", { name: "Concluir Semear" }).waitFor()
       assert.equal(read(), NOTE)
 
       // A task that was changed in Obsidian isn't touched, even if it left the screen.

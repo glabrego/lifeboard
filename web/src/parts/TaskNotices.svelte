@@ -17,7 +17,7 @@
 </script>
 
 <p class="visually-hidden" role="status">{completion.news}</p>
-{#if lifeboard.offline}<p class="about total">Para concluir ou desfazer, é preciso estar com conexão.</p>{/if}
+{#if lifeboard.offline}<p class="about total">Para mudar as tarefas, é preciso estar com conexão.</p>{/if}
 {#each others as [ id, { name, message } ] (id)}
   <p class="problem" role="alert">{name}: {message}</p>
 {/each}

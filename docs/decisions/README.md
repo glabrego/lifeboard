@@ -40,3 +40,5 @@ for how these records work.
 | [0033](0033-what-the-assistant-is-doing.md) | Say what the assistant is doing with changing phrases | Accepted |
 | [0034](0034-calendar.md) | Give the calendar its own tab, with how busy each day is | Accepted |
 | [0035](0035-calendar-that-follows-the-list.md) | Fold the month into a week that follows the list of days | Accepted |
+| [0036](0036-what-to-do-next.md) | Start the tasks with what to do next | Accepted |
+| [0037](0037-postpone-and-create-tasks.md) | Postpone and create tasks in the vault | Accepted |

@@ -1,6 +1,6 @@
 # 0019. Complete tasks in the vault
 
-- Status: Accepted
+- Status: Accepted, amended by [0037](0037-postpone-and-create-tasks.md)
 - Date: 2026-12-27
 
 ## Context

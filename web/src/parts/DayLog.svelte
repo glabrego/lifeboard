@@ -70,7 +70,7 @@
 {#if done.length}
   <section>
     <h2>Concluídas <span>{done.length}</span></h2>
-    <TaskList tasks={done} done />
+    <TaskList tasks={done} />
   </section>
 {/if}
 

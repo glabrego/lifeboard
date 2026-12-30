@@ -7,7 +7,7 @@
   import { lifeboard } from "./lib/lifeboard.svelte"
   import { pauseOthers } from "./lib/playing"
   import { router } from "./lib/router.svelte"
-  import { wide } from "./lib/wide"
+  import { beside as columns, wide } from "./lib/wide"
   import Capture from "./parts/Capture.svelte"
   import DayLog from "./parts/DayLog.svelte"
   import Gone from "./parts/Gone.svelte"
@@ -20,6 +20,8 @@
   import Event from "./screens/Event.svelte"
   import Home from "./screens/Home.svelte"
   import NewConversation from "./screens/NewConversation.svelte"
+  import Project from "./screens/Project.svelte"
+  import Projects from "./screens/Projects.svelte"
   import Search from "./screens/Search.svelte"
   import Tasks from "./screens/Tasks.svelte"
   import Workout from "./screens/Workout.svelte"
@@ -46,13 +48,15 @@
   const workout = $derived(route.screen === "workout" ? lifeboard.workouts.find(({ id }) => id === route.id) : undefined)
   const event = $derived(route.screen === "event" ? lifeboard.events.find(({ id }) => id === route.id) : undefined)
   const channel = $derived(route.screen === "conversation" ? lifeboard.channels.find(({ id }) => id === route.id) : undefined)
+  const project = $derived(route.screen === "project" ? lifeboard.projects.find(({ id }) => id === route.id) : undefined)
   const title = $derived.by(() => {
     if (coffee) return fullName(coffee)
     if (workout) return workout.title
     if (event) return event.title
     if (channel) return channel.name
+    if (project) return project.name
     if (route.screen === "day") return heading(route.date, lifeboard.today)
-    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", calendar: "Calendário", search: "Busca", device: "Aparelho", conversations: "Conversas", "new-conversation": "Nova conversa", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
+    return { coffees: "Cafés", workouts: "Treinos", tasks: "Tarefas", projects: "Projetos", project: "", calendar: "Calendário", search: "Busca", device: "Aparelho", conversations: "Conversas", "new-conversation": "Nova conversa", conversation: "", home: "", coffee: "", workout: "", event: "", missing: "" }[route.screen]
   })
   const talking = $derived(lifeboard.copy && !lifeboard.left && [ "conversations", "conversation", "new-conversation" ].includes(route.screen))
   // The list on the left, and the open conversation on the right.
@@ -75,6 +79,10 @@
     <a class="to-search" href="/aparelho" aria-label="Aparelho" aria-current={route.screen === "device" ? "page" : undefined}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg></a>
     <a class="to-search" href="/busca" aria-label="Buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5 20 20" /></svg></a>
   {/if}
+{/snippet}
+
+{#snippet opened()}
+  {#key router.path}<div class="second open">{#if project}<Project {project} />{:else}<Projects />{/if}</div>{/key}
 {/snippet}
 
 {#snippet notices()}
@@ -137,8 +145,12 @@
     {#key route.date}<DayLog date={route.date} />{/key}
   {:else if route.screen === "search"}
     <Search />
-  {:else if route.screen === "tasks"}
-    <Tasks />
+  {:else if route.screen === "tasks" || (columns.current && (project || route.screen === "projects"))}
+    <Tasks project={route.screen === "tasks" ? undefined : opened} />
+  {:else if route.screen === "projects"}
+    <Projects />
+  {:else if project}
+    {#key project.id}<Project {project} />{/key}
   {:else if route.screen === "calendar"}
     <Calendar {links} {notices} {bottom} />
   {:else if route.screen === "coffees"}
