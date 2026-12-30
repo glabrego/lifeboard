@@ -93,8 +93,10 @@ for (const type of [ chromium, webkit ]) {
         const event = await page.locator(".events a").first().getAttribute("href")
         await page.goto(`${URL}/conversas`)
         const talk = await page.getByRole("link", { name: /Horta/ }).getAttribute("href")
+        await page.goto(`${URL}/tarefas/projetos`)
+        const project = await page.getByRole("link", { name: /Casa/ }).first().getAttribute("href")
 
-        const screens = { inicio: "/", dia: `/dias/${isoYesterday}`, tarefas: "/tarefas", calendario: "/calendario", compromisso: event, cafes: "/cafes", cafe: coffee, treinos: "/treinos", treino: workout, busca: "/busca", aparelho: "/aparelho", conversas: "/conversas", conversa: talk, nova: "/conversas/nova", apagada: "/conversas/99999", nada: "/nada" }
+        const screens = { inicio: "/", dia: `/dias/${isoYesterday}`, tarefas: "/tarefas", projetos: "/tarefas/projetos", projeto: project, calendario: "/calendario", compromisso: event, cafes: "/cafes", cafe: coffee, treinos: "/treinos", treino: workout, busca: "/busca", aparelho: "/aparelho", conversas: "/conversas", conversa: talk, nova: "/conversas/nova", apagada: "/conversas/99999", nada: "/nada" }
         for (const [ name, address ] of Object.entries(screens)) {
           const where = `${address} at ${width}x${height}`
           await page.goto(URL + address)

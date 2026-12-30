@@ -1,9 +1,9 @@
 import { flushSync } from "svelte"
-import { wide } from "./wide"
+import { beside, wide } from "./wide"
 
 export type Route =
-  | { screen: "home" | "coffees" | "workouts" | "tasks" | "calendar" | "search" | "device" | "conversations" | "new-conversation" | "missing" }
-  | { screen: "coffee" | "workout" | "event" | "conversation", id: number }
+  | { screen: "home" | "coffees" | "workouts" | "tasks" | "projects" | "calendar" | "search" | "device" | "conversations" | "new-conversation" | "missing" }
+  | { screen: "coffee" | "workout" | "event" | "conversation" | "project", id: number }
   | { screen: "day", date: string }
 
 export function match(path: string): Route {
@@ -11,6 +11,7 @@ export function match(path: string): Route {
   if (path === "/cafes") return { screen: "coffees" }
   if (path === "/treinos") return { screen: "workouts" }
   if (path === "/tarefas") return { screen: "tasks" }
+  if (path === "/tarefas/projetos") return { screen: "projects" }
   if (path === "/calendario") return { screen: "calendar" }
   if (path === "/conversas") return { screen: "conversations" }
   if (path === "/conversas/nova") return { screen: "new-conversation" }
@@ -20,12 +21,15 @@ export function match(path: string): Route {
   if (day) return { screen: "day", date: day[1]! }
   const event = path.match(/^\/compromissos\/(\d+)$/)
   if (event) return { screen: "event", id: Number(event[1]) }
+  const project = path.match(/^\/tarefas\/projetos\/(\d+)$/)
+  if (project) return { screen: "project", id: Number(project[1]) }
   const item = path.match(/^\/(cafes|treinos|conversas)\/(\d+)$/)
   return item ? { screen: ({ cafes: "coffee", treinos: "workout", conversas: "conversation" } as const)[item[1] as "cafes" | "treinos" | "conversas"], id: Number(item[2]) } : { screen: "missing" }
 }
 
 const inHome = (path: string) => [ "coffees", "coffee", "workouts", "workout" ].includes(match(path).screen)
 const inConversations = (path: string) => [ "conversations", "conversation", "new-conversation" ].includes(match(path).screen)
+const inTasks = (path: string) => path.startsWith("/tarefas")
 
 // Which way the screen moves: into something, or a later day, comes from the
 // right. Unrelated screens only fade.
@@ -136,9 +140,11 @@ class Router {
       place()
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches
+    // A project opens beside the tasks, which stay where they are.
+    if (beside.current && inTasks(this.path) && inTasks(path)) return flushSync(() => { this.path = path })
     // Beside the list only the conversation changes, and the list doesn't move.
-    const beside = wide.current && inConversations(this.path) && inConversations(path)
-    if (!animated || still || beside || !document.startViewTransition) return change()
+    const talking = wide.current && inConversations(this.path) && inConversations(path)
+    if (!animated || still || talking || !document.startViewTransition) return change()
 
     document.documentElement.dataset.move = direction(this.path, path)
     // Rejects when the animation is skipped, for example because another one

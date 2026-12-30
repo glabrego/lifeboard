@@ -10,8 +10,8 @@ events and the conversations with my assistant can be searched from any screen.
 ## How it works
 
 - **Obsidian vault:** the source of truth. Lifeboard reads the notes every
-  minute and imports what changed. It only writes to them to complete a task, or
-  to undo that.
+  minute and imports what changed. It only writes to them to complete, postpone
+  or create a task, or to undo the first.
 - **Google Calendar:** optional. Lifeboard reads events every five minutes, and
   changes them in Google when asked to.
 - **Open-Meteo:** the weather for the next hours, in the last city of the weather

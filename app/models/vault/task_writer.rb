@@ -1,6 +1,6 @@
 module Vault
-  # Completes or reopens one task in the text of a note, as the Tasks plugin for
-  # Obsidian does. Everything else stays the same, byte by byte. What it doesn't
+  # Completes, reopens or postpones one task in the text of a note, as the Tasks
+  # plugin for Obsidian does. Everything else stays the same, byte by byte. What it doesn't
   # know how to keep is refused.
   class TaskWriter
     KNOWN = %i[ text status priority recurrence due_on done_on ].freeze
@@ -45,6 +45,15 @@ module Vault
       end
 
       result(written(" ", content), from: following ? @number - 1 : @number, status: "open", done_on: nil)
+    end
+
+    # Not a routine, because the next times are counted from its date.
+    def postpone(to:)
+      refuse_unless(@line && @line[:mark] == " " && !@line[:content].match?(OTHERS) && !routine?)
+      content = @line[:content]
+      content = content.match?(DUE) ? content.sub(DUE) { "#{$1}#{to.iso8601}" } : "#{content} 📅 #{to.iso8601}"
+
+      result(written(" ", content), from: @number, due_on: to)
     end
 
     private

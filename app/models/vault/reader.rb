@@ -1,6 +1,6 @@
 module Vault
-  # Copies what Lifeboard needs from the notes to the database. Only completing
-  # tasks goes the other way: see Completion.
+  # Copies what Lifeboard needs from the notes to the database. Only some
+  # changes to tasks go the other way: see NoteChange.
   # See docs/decisions/0007-vault-as-source-of-truth.md
   class Reader
     class Unavailable < StandardError; end
