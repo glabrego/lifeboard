@@ -1,6 +1,6 @@
 # 0039. Show the work in progress of the assistant
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-31
 
 ## Context
