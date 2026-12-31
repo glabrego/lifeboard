@@ -1,0 +1,63 @@
+# What the devices and the server agree on
+
+The native app is in [another repository](decisions/0040-app-in-its-own-repository.md), and a version of it stays on
+the phone until another one is installed. This is what an installed app counts on, and where the reasons are.
+`test/integration/devices_test.rb` fails when one of these fields goes away.
+
+## The rules
+
+- **The server goes first.** A new field, collection or address can appear at any time, and an app that doesn't know it
+  leaves it out.
+- Nothing here is taken away, renamed or given another meaning while an installed app reads it. When there is no other
+  way, `ChangeFeed::SCHEMA` goes up: an app that expects another number stops updating and says that it is old. So
+  install the new app right after.
+- A value that the app doesn't know, such as a new state, can't be needed to understand the rest.
+
+## Reading
+
+`GET /api/v1/changes?epoch=…&since=…` gives what changed after a point, and everything without them
+([0011](decisions/0011-data-on-the-device.md)). With `wait=<seconds>` it answers when there is news.
+
+| Field | What the app does with it |
+| --- | --- |
+| `schema` | Has to be 13 |
+| `epoch`, `cursor` | Go back in the next request |
+| `reset` | The copy starts over |
+| `more` | There is another part, to be asked for at once |
+| `collections` | For each one, `saved` (whole records, with `id`) and `deleted` (only the ids) |
+| `assistant.online`, `source.vault` | Whether the assistant is there, and the name for links to Obsidian |
+
+The collections that the app reads today. It keeps the others without looking at them. Times are ISO 8601, in UTC.
+
+| Collection | Fields |
+| --- | --- |
+| `channels` | `id`, `name`, `position`, `read_at`, `working`, `doing`, `kind`, `instructions`, `main` |
+| `messages` | `id`, `channel_id`, `author`, `text`, `state`, `speech`, `intent`, `sent_at`, `questions`, `attachments` |
+| its `questions` | `id`, `open`, `text`, `outcome`, `result`, `options` (`id`, `label`, `style`, `chosen`) |
+| its `attachments` | `id`, `kind`, `name`, `type`, `bytes`, `digest`, `width`, `height`, `seconds`, `wave`, `transcript`, `original` |
+| `commands` | `id`, `name`, `kind`, `description`, `hint`, `aliases` |
+| `jobs` | `id`, `channel_id`, `title`, `started_at`, `ended_at`, `note`, `problem`, `helpers` ([0039](decisions/0039-work-in-progress.md)) |
+| its `helpers` | `id`, `name`, `state`, `now`, `now_at`, `after`, `started_at`, `steps` (`name`, `minutes`, `done_at`), `shots` |
+
+Files: `GET /api/v1/images/<digest>.webp` is the small copy of a picture, and `GET /api/v1/attachments/<id>/original`
+the file as it was sent.
+
+## Changing
+
+Every request that changes something needs the header `X-Lifeboard`, and the login that Tailscale adds
+([0017](decisions/0017-changes-only-by-the-owner.md)). A refusal is `{ "error": "<code>" }`.
+
+| Request | What it does |
+| --- | --- |
+| `POST /api/v1/channels/<id>/messages` | Sends `text`, `key` and `attachments` (keys). The same `key` again is the same message |
+| `POST /api/v1/channels` | A temporary conversation, with `kind` and its first `message`, or a channel, with `key` and `name` |
+| `PATCH`, `DELETE /api/v1/channels/<id>` | Changes `name` or `instructions`, or deletes it |
+| `PUT /api/v1/channels/<id>/reading` | He read it, and saw `message_id` to the end |
+| `POST /api/v1/channels/<id>/stop` | Asks the assistant to stop |
+| `PUT /api/v1/attachments/<key>` | The body is the file. `X-File-Name`, and for a voice `X-Voice-Seconds` and `X-Voice-Wave` |
+| `DELETE /api/v1/attachments/<key>` | He took it out before sending |
+| `POST /api/v1/messages/<id>/speech` | Asks for the spoken version |
+| `POST /api/v1/questions/<id>/answer` | He tapped `option_id` |
+| `GET /api/v1/notifications` | Only to know, in the first connection, that this is Lifeboard and that he may change things |
+
+Codes that the app explains: `too_large`, `no_space`, `invalid`, `sent`, `closed`, `main_channel` and `forbidden`.

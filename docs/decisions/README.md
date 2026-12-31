@@ -44,3 +44,4 @@ for how these records work.
 | [0037](0037-postpone-and-create-tasks.md) | Postpone and create tasks in the vault | Accepted |
 | [0038](0038-command-enter-sends.md) | Send with Command and Enter | Accepted |
 | [0039](0039-work-in-progress.md) | Show the work in progress of the assistant | Accepted |
+| [0040](0040-app-in-its-own-repository.md) | Keep the native app in its own repository | Accepted |
