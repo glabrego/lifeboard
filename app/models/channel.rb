@@ -21,6 +21,7 @@ class Channel < ApplicationRecord
   STARTS = 3.seconds
 
   has_many :messages, dependent: :destroy
+  has_many :jobs, dependent: :destroy
 
   normalizes :name, with: ->(name) { name.squish }
   normalizes :instructions, with: ->(text) { text.strip.presence }
@@ -131,7 +132,7 @@ class Channel < ApplicationRecord
   # Whether there is more to come here.
   def busy? = working || (main? && Channel.where.not(deleted_at: nil).exists?(working: true))
 
-  # Its messages and their files go away at once, and what the assistant is doing there
+  # Its messages, their files and its jobs go away at once, and what the assistant is doing there
   # stops. Of the channel itself only the key stays, for what may still come to it.
   def remove
     raise Main if main?
@@ -140,6 +141,7 @@ class Channel < ApplicationRecord
       # Without anything to stop, the assistant would say so in the main channel.
       self.stop_requested_at = Time.current if taken?
       messages.includes(:attachments, questions: :options).destroy_all
+      jobs.destroy_all
       update!(deleted_at: Time.current, name: key.first(LONGEST_NAME), instructions: nil, working: false)
     end
   end

@@ -7,7 +7,7 @@ class ChangeFeed
   COLLECTIONS = {
     days: Day, entries: LogEntry, coffees: Coffee, brews: Brew, projects: Project, tasks: Task,
     calendars: Calendar, events: Event, event_edits: EventEdit,
-    channels: Channel, messages: Message, commands: Command
+    channels: Channel, messages: Message, commands: Command, jobs: Job
   }.freeze
 
   def initialize(epoch: nil, since: 0, limit: 2000)

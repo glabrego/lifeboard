@@ -56,6 +56,7 @@ class Attachment < ApplicationRecord
       with_original.joins(:message).where(created_at: ..KEPT.ago, messages: { sent_at: ..KEPT.ago }).find_each(&:delete_original)
       delete_strays("originals", with_original.pluck(:device_key))
       delete_strays("small", pluck(:digest))
+      delete_strays("shots", JobShot.pluck(:digest))
     end
 
     def folder(name) = Rails.configuration.x.files_path.join(name)

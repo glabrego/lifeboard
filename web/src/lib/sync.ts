@@ -58,8 +58,10 @@ export async function sync(db: Database, get: Fetch = fetchChanges, waiting?: Ab
 }
 
 async function save(db: Database, changes: Changes, startedAt: number | undefined) {
-  // Each collection has a table with the same name.
-  const collections = Object.entries(changes.collections)
+  // Each collection has a table with the same name. The ones without a table are for the
+  // native app, such as the jobs.
+  const known = new Set(db.tables.map((table) => table.name))
+  const collections = Object.entries(changes.collections).filter(([ name ]) => known.has(name))
     .map(([ name, collection ]) => ({ table: db.table(name) as Table<unknown, number>, ...collection }))
 
   await db.transaction("rw", [ ...collections.map(({ table }) => table), db.state ], async () => {

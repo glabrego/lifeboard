@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -221,6 +221,51 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
     t.index ["path"], name: "index_images_on_path", unique: true
   end
 
+  create_table "job_helpers", force: :cascade do |t|
+    t.integer "job_id", null: false
+    t.integer "position", null: false
+    t.string "name", null: false
+    t.string "state", null: false
+    t.string "now"
+    t.datetime "now_at"
+    t.boolean "after", default: false, null: false
+    t.datetime "started_at"
+    t.index ["job_id", "name"], name: "index_job_helpers_on_job_id_and_name", unique: true
+  end
+
+  create_table "job_shots", force: :cascade do |t|
+    t.integer "job_helper_id", null: false
+    t.integer "position", null: false
+    t.string "key", null: false
+    t.string "digest"
+    t.index ["digest"], name: "index_job_shots_on_digest", unique: true
+    t.index ["job_helper_id"], name: "index_job_shots_on_job_helper_id"
+    t.index ["key"], name: "index_job_shots_on_key", unique: true
+  end
+
+  create_table "job_steps", force: :cascade do |t|
+    t.integer "job_helper_id", null: false
+    t.integer "position", null: false
+    t.string "name", null: false
+    t.integer "minutes"
+    t.datetime "done_at"
+    t.index ["job_helper_id", "position"], name: "index_job_steps_on_job_helper_id_and_position", unique: true
+  end
+
+  create_table "jobs", force: :cascade do |t|
+    t.integer "channel_id", null: false
+    t.string "key", null: false
+    t.string "title", null: false
+    t.datetime "started_at", null: false
+    t.datetime "ended_at"
+    t.text "note"
+    t.boolean "problem", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["channel_id"], name: "index_jobs_on_channel_id"
+    t.index ["key"], name: "index_jobs_on_key", unique: true
+  end
+
   create_table "log_card_images", force: :cascade do |t|
     t.integer "log_card_id", null: false
     t.integer "image_id", null: false
@@ -397,6 +442,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_100000) do
   add_foreign_key "events", "calendars"
   add_foreign_key "fill_ups", "log_entries"
   add_foreign_key "forecast_hours", "cities"
+  add_foreign_key "job_helpers", "jobs"
+  add_foreign_key "job_shots", "job_helpers"
+  add_foreign_key "job_steps", "job_helpers"
+  add_foreign_key "jobs", "channels"
   add_foreign_key "log_card_images", "images"
   add_foreign_key "log_card_images", "log_cards"
   add_foreign_key "log_cards", "log_entries"
