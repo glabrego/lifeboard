@@ -17,7 +17,7 @@ shots = Array.new(3) { SecureRandom.hex(16) }
 running = job.("horta", "Horta nova, etapa 1", 40.minutes,
   helper.("Canteiros", "working", "Medindo o segundo canteiro", 40.minutes, step.("Medir", 20, 22.minutes), step.("Cavar", 30), step.("Adubar", 15), shots:),
   helper.("Irrigação", "working", "Procurando um vazamento", 40.minutes, step.("Desenhar", 10, 31.minutes), step.("Montar", 25, 4.minutes), step.("Testar", 10)),
-  helper.("Mudas", "done", "Todas plantadas", 40.minutes, step.("Escolher", 10, 28.minutes), step.("Plantar", 20, 6.minutes)),
+  helper.("Mudas", "done", nil, 40.minutes, step.("Escolher", 10, 28.minutes), step.("Plantar", 20, 6.minutes)),
   helper.("Dobby", "waiting", nil, nil, step.("Juntar", 15), step.("Conferir", 10), after: true),
   note: "Os canteiros demoram mais do que eu pensava.")
 %w[ red-orange teal-navy khaki-olive ].zip(shots) do |colors, key|
