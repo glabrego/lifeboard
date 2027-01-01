@@ -11,8 +11,9 @@ the phone until another one is installed. This is what an installed app counts o
 - Nothing here is taken away, renamed or given another meaning while an installed app reads it. When there is no other
   way, `ChangeFeed::SCHEMA` goes up: an app that expects another number stops updating and says that it is old. So
   install the new app right after.
-- **A new value in a field with fixed ones, such as a new `state`, `kind` or `intent`, hides the whole record** in an
-  installed app, except in `jobs`. So the app has to learn it before the server sends it.
+- **A new value in a field with fixed ones**, such as a `state` or a `kind`, is shown as the plainest one that the app
+  knows: a message that is done, a file, a channel. Before version 11 of the app it hid the whole record. What the value
+  means is lost until the app learns it, so when that matters the app goes first.
 
 ## Reading
 
