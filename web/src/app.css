@@ -289,6 +289,8 @@ h3 span { color: var(--graphite); font-weight: 400; }
 .turn-month { display: flex; align-items: center; height: 3.25rem; }
 .turn-month h2 { flex: 1; min-width: 0; margin: 0; font: inherit; }
 .turn-month h2 button { display: flex; align-items: baseline; gap: .35rem; max-width: 100%; min-height: 0; padding: .55rem 0; border: 0; border-radius: 6px; color: inherit; font: 400 1.8rem/1 var(--serif); letter-spacing: -.02em; white-space: nowrap; }
+/* The longest month with the year of another one, on narrow phones. */
+@media (max-width: 401px) { .turn-month h2 button { gap: .25rem; font-size: 1.45rem; } }
 .turn-month h2 button:disabled { opacity: 1; }
 .turn-month h2 button:disabled svg { display: none; }
 .turn-month small { letter-spacing: 0; }
