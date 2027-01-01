@@ -38,6 +38,7 @@ Rails.application.routes.draw do
           put :doing, on: :member
         end
         resource :commands, only: :update
+        resources(:jobs, only: :update, param: :key) { resources :shots, only: :update, param: :key }
         resources :questions, only: %i[ update destroy ], param: :key, constraints: { key: /[^\/]+/ }
       end
       get "images/:digest.webp", to: "images#show", constraints: { digest: Image::DIGEST }, format: false

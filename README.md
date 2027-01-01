@@ -246,7 +246,28 @@ Lifeboard with `PATCH /api/v1/assistant/questions/action:a2660f94` and
 `{ "outcome": "done", "result": "…" }`. The reasons are in
 [0027](docs/decisions/0027-suggestions-with-buttons.md).
 
-`integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that.
+### Work in progress
+
+A long job of the assistant has a card in the conversation where he asked for it, only in the native
+app. The assistant and its helpers say how it goes with a command that comes with the plugin:
+
+```sh
+jobs=~/.hermes/plugins/lifeboard/jobs.py
+python3 $jobs start garden --channel general --title "New garden" --helper "Beds: Measure=20, Dig=30" --after "Dobby: Join=15"
+python3 $jobs now garden "Beds" "Measuring the ground"
+python3 $jobs step garden "Beds"
+python3 $jobs end garden
+```
+
+`--help` has the other ones. The numbers are minutes, and tell when the job should end. A helper
+whose goal has the line `Job: garden / Beds` is done, or stopped, when Hermes says that it ended. Two
+or more helpers without it, at the same time in a conversation, get a card by themselves. The reasons
+are in [0039](docs/decisions/0039-work-in-progress.md).
+
+### Testing the plugin
+
+`integrations/hermes/test_adapter.py` tests the plugin with a Lifeboard made for that, and
+`integrations/hermes/test_jobs.py` the command, with any Python since 3.9 and nothing else.
 
 ### Notifications
 

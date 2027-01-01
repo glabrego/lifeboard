@@ -43,3 +43,4 @@ for how these records work.
 | [0036](0036-what-to-do-next.md) | Start the tasks with what to do next | Accepted |
 | [0037](0037-postpone-and-create-tasks.md) | Postpone and create tasks in the vault | Accepted |
 | [0038](0038-command-enter-sends.md) | Send with Command and Enter | Accepted |
+| [0039](0039-work-in-progress.md) | Show the work in progress of the assistant | Accepted |

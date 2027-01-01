@@ -1229,6 +1229,232 @@ async def check_doing(transport, plugin, feed):
     transport._request = request
 
 
+async def check_jobs(transport, plugin, feed, restart):
+    """What the command writes and what Hermes says of its helpers, up to what the devices get."""
+    from agent.delegation_context import delegated_child_context
+    from gateway.session_context import clear_session_vars, set_session_vars
+    from hermes_cli.plugins import invoke_hook
+    plugin.LOOK_AT_JOBS = 0.05
+    folder, command = HOME / "state/lifeboard/jobs", HOME / "plugins/lifeboard/jobs.py"
+    warnings, sent = [], []
+    plugin.logger.addHandler(handler := logging.Handler())
+    handler.emit = lambda record: warnings.append(record.getMessage())
+
+    def follow(transport):
+        request = transport._request
+
+        async def through(method, path, **options):
+            if "/assistant/jobs/" in path:
+                sent.append((path.partition("/jobs/")[2], options.get("json")))
+            return await request(method, path, **options)
+        transport._request = through
+        return request
+    request = follow(transport)
+
+    async def run(*arguments):
+        process = await asyncio.create_subprocess_exec(
+            "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable, str(command), *arguments, stderr=subprocess.PIPE,
+            env={name: value for name, value in os.environ.items() if not name.startswith("PYTHON")})
+        errors = (await process.communicate())[1].decode()
+        assert process.returncode == 0, errors
+
+    async def shown(title):
+        return next((job for job in (await feed())["jobs"]["saved"] if job["title"] == title), None)
+
+    async def becomes(title, check):
+        async def there():
+            job = await shown(title)
+            return job if job and check(job) else None
+        return await until(there)
+
+    async def nothing_new():
+        count = len(sent)
+        await asyncio.sleep(0.4)
+        assert len(sent) == count, sent[count:]
+
+    def states(job):
+        return {helper["name"]: (helper["state"], helper["now"]) for helper in job["helpers"]}
+
+    def hook(name, session, chat="notas", platform="lifeboard", **about):
+        """From another thread, as in a turn."""
+        tokens = set_session_vars(platform=platform, chat_id=chat)
+        invoke_hook(name, parent_session_id="segredo", parent_turn_id="t", child_session_id=session, child_role="leaf", **about)
+        clear_session_vars(tokens)
+
+    async def begins(session, goal="Descubra o segredo", **where):
+        await asyncio.to_thread(hook, "subagent_start", session, child_goal=goal, child_subagent_id="sa", parent_subagent_id=None, **where)
+
+    async def ends(session, status="completed"):
+        # In the background, long after the turn, nothing says where it was.
+        await asyncio.to_thread(hook, "subagent_stop", session, chat="", platform="", child_status=status, child_summary="segredo", tool_call_history=[], duration_ms=1)
+
+    # Two of them write at the same time, and nothing is lost on the way.
+    await run("start", "horta", "--channel", "notas", "--title", "Horta", "--helper", "Canteiros: Medir=20, Cavar=30", "--helper", "Mudas: Regar", "--after", "Dobby: Juntar=15")
+    await asyncio.gather(run("now", "horta", "Canteiros", "Medindo"), run("now", "horta", "Mudas", "Regando"), run("step", "horta", "Canteiros"))
+    job = await becomes("Horta", lambda job: states(job) == {"Canteiros": ("working", "Medindo"), "Mudas": ("working", "Regando"), "Dobby": ("waiting", None)}
+                        and job["helpers"][0]["steps"][0]["done_at"])
+    assert [(step["name"], step["minutes"]) for step in job["helpers"][0]["steps"]] == [("Medir", 20), ("Cavar", 30)], job
+    await nothing_new()
+
+    # Each picture goes once. One that is gone doesn't hold the rest, and isn't tried forever.
+    picture = HOME / "tela.png"
+    Image.new("RGB", (1200, 800), "green").save(picture)
+    await run("shot", "horta", "Canteiros", str(picture))
+    job = await becomes("Horta", lambda job: job["helpers"][0]["shots"])
+    small = await transport.client.get(f"/api/v1/images/{job['helpers'][0]['shots'][0]}.webp")
+    assert small.status_code == 200 and Image.open(io.BytesIO(small.content)).size == (960, 640)
+    lost = HOME / "some.png"
+    lost.write_bytes(picture.read_bytes())
+    plugin.LOOK_AT_JOBS = 1
+    await asyncio.sleep(0.2)
+    await run("shot", "horta", "Mudas", str(lost))
+    lost.unlink()
+    plugin.LOOK_AT_JOBS = 0.05
+    await run("note", "horta", "Quase lá.")
+    await becomes("Horta", lambda job: job["note"] == "Quase lá.")
+    await run("note", "horta", "")
+    await becomes("Horta", lambda job: job["note"] is None)
+    assert len([path for path, _ in sent if "/shots/" in path]) == 1 and len(warnings) == 1, (sent, warnings)
+    warnings.clear()
+
+    # What Hermes says of a helper that has a part of it. The line is found wherever it is.
+    await begins("s1", "Regue o segredo.\n  Job: horta / Mudas \nE volte.")
+    await ends("s1")
+    assert (await becomes("Horta", lambda job: states(job)["Mudas"] == ("done", None)))["helpers"][1]["steps"][0]["done_at"]
+    await begins("s2", "Job: horta / Canteiros")
+    await ends("s2", "failed")
+    await becomes("Horta", lambda job: states(job)["Canteiros"] == ("stopped", "Parou antes de terminar"))
+    # It is delegated again, and what it says of itself is worth more than how Hermes saw it end.
+    await begins("s3", "Job: horta / Canteiros")
+    await becomes("Horta", lambda job: states(job)["Canteiros"] == ("working", None))
+    await run("stop", "horta", "Canteiros", "Parado: disco cheio")
+    await ends("s3")
+    await asyncio.sleep(0.4)
+    assert states(await shown("Horta"))["Canteiros"] == ("stopped", "Parado: disco cheio")
+    await begins("s4", "Job: horta / Canteiros", platform="discord")
+    await ends("s4")
+    assert states(await becomes("Horta", lambda job: states(job)["Dobby"][0] == "working"))["Canteiros"] == ("done", None)
+    # Neither a wrong name nor a job that isn't there disturbs who called.
+    await begins("s5", "Job: horta / Ninguém")
+    await begins("s6", "Job: nada / Mudas")
+    await ends("s5")
+    assert len(warnings) == 2, warnings
+    warnings.clear()
+
+    # Two or more at the same time in a conversation, without that line. One alone isn't a job.
+    await begins("p1")
+    await begins("d1", chat="receitas", platform="discord")
+    await begins("d2", chat="receitas", platform="discord")
+    with delegated_child_context("filho"):
+        await begins("n1")
+    await nothing_new()
+    assert not await shown("Trabalho em paralelo")
+    await begins("p2")
+    job = await becomes("Trabalho em paralelo", lambda job: len(job["helpers"]) == 2)
+    assert states(job) == {"Agente 1": ("working", None), "Agente 2": ("working", None)} and not any(helper["steps"] for helper in job["helpers"]), job
+    assert job["started_at"] == job["helpers"][0]["started_at"] < job["helpers"][1]["started_at"], job
+    await ends("p1", "interrupted")
+    await begins("p3")
+    await becomes("Trabalho em paralelo", lambda job: states(job) == {
+        "Agente 1": ("stopped", "Parou antes de terminar"), "Agente 2": ("working", None), "Agente 3": ("working", None)} and not job["ended_at"])
+    await ends("p2")
+    await ends("p3")
+    first = await becomes("Trabalho em paralelo", lambda job: job["ended_at"])
+    await begins("p4")
+    await nothing_new()
+    await ends("p4")
+    await nothing_new()
+
+    # Only what the card shows ever leaves, and nothing of it is in the log or in the files.
+    assert "segredo" not in json.dumps(sent) + "".join(warnings) + "".join(file.read_text() for file in folder.glob("*.json"))
+    assert {name for path, body in sent if body for name in body} == {"channel", "title", "started_at", "ended_at", "note", "problem", "helpers"}
+    assert str(HOME) not in json.dumps(sent)
+
+    # A file that is broken, half written or somebody else's is left out, and the others go on.
+    for name, content in (("quebrada", '{"title": "Hor'), ("lista", "[]"), ("vazia", ""), ("estranha", json.dumps({"helpers": [{**plugin.jobs.new_helper("a"), "steps": [3]}]})), ("Outra", "{}")):
+        (folder / f"{name}.json").write_text(content)
+    await run("now", "horta", "Dobby", "Juntando")
+    await becomes("Horta", lambda job: states(job)["Dobby"] == ("working", "Juntando"))
+    await nothing_new()
+    assert len(warnings) == 4, warnings
+    # So is one that Lifeboard doesn't take, until it changes.
+    await run("start", "perdida", "--channel", "nenhum", "--title", "Perdida", "--helper", "Dobby")
+
+    async def refused():
+        return any("404" in warning for warning in warnings)
+    await until(refused)
+    await nothing_new()
+    for file in folder.glob("*.json"):
+        if file.stem in ("quebrada", "lista", "vazia", "estranha", "Outra", "perdida"):
+            file.unlink()
+    warnings.clear()
+
+    # While Lifeboard is away it insists, and then sends how things are, not how they were.
+    away, tries = transport._request, []
+
+    async def unreachable(method, path, **options):
+        if "/jobs/" in path:
+            tries.append(path)
+            raise httpx.ConnectError("Lifeboard stopped")
+        return await away(method, path, **options)
+    transport._request = unreachable
+    count = len(sent)
+    await run("now", "horta", "Dobby", "Colando")
+
+    async def tried():
+        return len(tries) > 3
+    await until(tried)
+    await run("now", "horta", "Dobby", "Conferindo")
+    transport._request = away
+    await becomes("Horta", lambda job: states(job)["Dobby"] == ("working", "Conferindo"))
+    assert len(sent) == count + 1 and len(warnings) == 1, (sent[count:], warnings)
+
+    # When the connection comes back it may be another Lifeboard, so it gets all of them.
+    count = len(sent)
+    await transport._start_over()
+
+    async def told_again():
+        return len({path for path, _ in sent[count:]}) == len(list(folder.glob("*.json")))
+    await until(told_again)
+    await nothing_new()
+
+    # After a restart, the helpers that were running are gone, and only them. All the rest is sent again.
+    await run("start", "estufa", "--channel", "notas", "--title", "Estufa", "--helper", "Vidros", "--helper", "Porta")
+    await begins("r1", "Job: estufa / Vidros")
+    await begins("r2")
+    await begins("r3")
+    await becomes("Estufa", lambda job: job)
+
+    async def together():
+        return [job for job in (await feed())["jobs"]["saved"] if job["title"] == "Trabalho em paralelo" and not job["ended_at"]]
+    await until(together)
+    # The connection alone isn't a restart.
+    transport._request = request
+    transport = await restart()
+    request = follow(transport)
+
+    async def all_again():
+        return {"horta", "estufa"} <= {path for path, _ in sent[count:]} and not transport.tell_all_jobs
+    await until(all_again)
+    await nothing_new()
+    assert states(await shown("Estufa")) == {"Vidros": ("working", None), "Porta": ("working", None)}
+    # Ended long ago, so Lifeboard doesn't have it anymore.
+    old = json.loads((folder / "estufa.json").read_text()) | {"ended_at": "2020-01-10T13:00:00.000Z", "title": "Velha"}
+    (folder / "velha.json").write_text(json.dumps(old))
+    plugin.RUN, plugin.HELPERS = "outro processo", plugin.Helpers()
+    transport._request = request
+    transport = await restart()
+    gone = ("stopped", "Parou porque o Dobby reiniciou")
+    await becomes("Estufa", lambda job: states(job) == {"Vidros": gone, "Porta": ("working", None)} and not job["ended_at"])
+
+    async def ended():
+        return [job for job in (await feed())["jobs"]["saved"] if job["title"] == "Trabalho em paralelo" and job["id"] != first["id"] and job["ended_at"]]
+    assert states((await until(ended))[0]) == {"Agente 1": gone, "Agente 2": gone}
+    assert not (folder / "velha.json").exists() and not await shown("Velha")
+    plugin.logger.removeHandler(handler)
+    return transport
+
+
 async def refused(plugin, feed, opened):
     """He is told in the conversation, once, and the message doesn't come again."""
     async def told():
@@ -1729,7 +1955,7 @@ async def main():
 
         async def restart():
             nonlocal transport
-            before = {transport.listener, transport.teller, transport.runner, transport.speaker}
+            before = {transport.listener, transport.teller, transport.runner, transport.speaker, transport.reporter}
             await transport.disconnect()
             assert all(task.done() for task in before) and asyncio.all_tasks() <= others - before, asyncio.all_tasks()
             transport = factory.create(platform)
@@ -1740,6 +1966,7 @@ async def main():
         await check_actions(transport, plugin, owner, channel["id"], feed, received, restart)
         await check_captures(transport, plugin, owner, channel["id"], feed, received)
         await check_doing(transport, plugin, feed)
+        transport = await check_jobs(transport, plugin, feed, restart)
         assert not failures, failures
         await transport.disconnect()
         await check_temporary(platform, plugin, owner, feed)

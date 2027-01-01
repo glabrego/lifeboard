@@ -4,8 +4,8 @@ Hermes asks Lifeboard for news on the local interface and writes the answers
 there, and also the list of its commands. Lifeboard never calls Hermes and works
 without it. See docs/decisions/0023-conversations-in-lifeboard.md,
 0025-command-autocomplete.md, 0026-files-in-conversations.md,
-0027-suggestions-with-buttons.md, 0028-voice-messages.md and
-0029-temporary-conversations.md
+0027-suggestions-with-buttons.md, 0028-voice-messages.md,
+0029-temporary-conversations.md and 0039-work-in-progress.md
 
 config.yaml, platforms.lifeboard.extra: ``url`` (http://127.0.0.1:3400), ``host``
 (the address in LIFEBOARD_HOSTS), ``channel_prompts`` (by channel key) and
@@ -17,6 +17,13 @@ to stdout or, when it failed, to stderr. It has to refuse what was already done.
 Temporary conversations are answered by another profile, called ``temporary``. They
 come from a user with that name, for gateway.profile_routes to send there, who has to
 be in LIFEBOARD_CHAT_ALLOWED_USERS too. Until all of it is set, nothing answers them.
+
+Long jobs are files that ``jobs.py``, beside this one, writes in ``state/lifeboard/jobs`` of the home
+of Hermes. This looks at them every 2 seconds and sends each one that changed, whole, and its pictures
+once. It writes there too, with the same functions, what Hermes says of the helpers of the assistant:
+one whose goal has the line ``Job: <key> / <name>`` starts and ends that part of a job, and two or more
+without it, in the same conversation at the same time, become a job by themselves. What a helper was
+asked, its tools and its session never leave Hermes.
 """
 
 import array
@@ -32,10 +39,11 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unicodedata
 import uuid
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote, urlsplit
 
@@ -44,6 +52,8 @@ import httpx
 from gateway.platform_adapter import AdapterFactory, ApprovalCard, Attachment, ChatInfo, ClarifyCard, Inbound, Media, Receipt, platform_settings
 from gateway.platforms._shared import extra_or_secret, get_scoped_secret, seed_extra_from_env
 from hermes_constants import get_hermes_home
+
+from . import jobs
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +85,8 @@ LARGEST = 100 * 1024 * 1024
 PIECE = 1024 * 1024
 INBOX = "/api/v1/assistant/inbox"
 MESSAGES = "/api/v1/assistant/messages"
+ATTACHMENTS = "/api/v1/assistant/attachments"
+JOBS = "/api/v1/assistant/jobs"
 # What Hermes calls a message by what is in it.
 KINDS = {"image": "photo", "video": "video", "audio": "audio", "voice": "voice"}
 # Hermes takes these photos too, but would name them .jpg.
@@ -114,6 +126,15 @@ SEARCHES_THERE = re.compile(r"mcp__.+__(?:find|fetch|get|list|read|search)(?:_.+
 EVERY = 1
 # The ones connected now, for the hooks, which Hermes calls without saying which.
 TRANSPORTS = set()
+# Seconds between looks at the files of the jobs.
+LOOK_AT_JOBS = 2
+# The line in the goal of a helper that says which part of which job it does.
+JOB_LINE = re.compile(r"^[ \t]*Job:[ \t]*([a-z0-9-]+)[ \t]*/[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
+# This process. In the file of a job, it says which helpers are gone after a restart.
+RUN = uuid.uuid4().hex
+IN_PARALLEL = "Trabalho em paralelo"
+UNFINISHED = "Parou antes de terminar"
+RESTARTED = "Parou porque o Dobby reiniciou"
 # Transcripts that Hermes may still repeat in the conversation.
 ECHOES = 20
 # Seconds to make the audio of an answer, and to measure it.
@@ -241,6 +262,141 @@ def tool_finished(tool_name="", status="", result=None, **_):
     if (status == "ok" or failed) and (channel := here()):
         for transport in tuple(TRANSPORTS):
             transport.loop.call_soon_threadsafe(transport.tool_finished, channel, tool_name, failed)
+
+
+@dataclasses.dataclass(eq=False)
+class Helper:
+    """One that Hermes is running, and its part of a job. Without a job, it may still be the only one there."""
+    folder: Path
+    channel: str | None = None
+    key: str | None = None
+    name: str | None = None
+    started_at: str = dataclasses.field(default_factory=jobs.moment)
+
+
+class Helpers:
+    """The helpers that are running, by their session, because the end of one doesn't say anything else, and can
+    come long after the turn. What is known of them goes to the files of the jobs, as if they had used the command."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running = {}
+
+    def started(self, session, goal, channel, folder):
+        with self.lock:
+            if line := JOB_LINE.search(goal):
+                key, name = line.groups()
+                with jobs.changing(folder, key) as job:
+                    self._begin(part := jobs.find(job, name))
+                self.running[session] = Helper(folder, key=key, name=part["name"])
+            elif channel:
+                self.running[session] = Helper(folder, channel)
+                self._show_together(channel, folder)
+
+    def _show_together(self, channel, folder):
+        """One alone is already what the conversation says that the assistant is doing."""
+        together = [helper for helper in self.running.values() if helper.channel == channel]
+        if key := next((helper.key for helper in together if helper.key), None):
+            with jobs.changing(folder, key) as job:
+                self._join(job, key, together)
+        elif len(together) > 1:
+            key = f"paralelo-{uuid.uuid4().hex[:8]}"
+            job = {**jobs.new_job(channel, IN_PARALLEL, []), "started_at": together[0].started_at, "by_itself": True}
+            self._join(job, key, together)
+            with jobs.locked(folder):
+                jobs.write(folder, key, job)
+
+    def _join(self, job, key, together):
+        for helper in together:
+            if not helper.key and len(job["helpers"]) < jobs.MOST_HELPERS:
+                helper.key, helper.name = key, f"Agente {len(job['helpers']) + 1}"
+                job["helpers"].append(part := jobs.new_helper(helper.name, started_at=helper.started_at))
+                self._begin(part)
+
+    def _begin(self, part):
+        jobs.work(part)
+        part["run"] = RUN
+
+    def stopped(self, session, completed):
+        with self.lock:
+            helper = self.running.pop(session, None)
+            if not helper or not helper.key:
+                return
+            with jobs.changing(helper.folder, helper.key) as job:
+                leave(job, jobs.find(job, helper.name), None if completed else UNFINISHED)
+
+
+def leave(job, part, why):
+    """A helper isn't running anymore. What it said of its own end, with the command, is worth more than this."""
+    part.pop("run", None)
+    if part["state"] in ("working", "waiting"):
+        jobs.stop(part, why) if why else jobs.finish(job, part)
+    # Nobody else would end it.
+    if job.get("by_itself") and all(other["state"] in ("done", "stopped") for other in job["helpers"]):
+        jobs.end(job)
+
+
+HELPERS = Helpers()
+
+
+def helper_started(child_session_id=None, child_goal="", **_):
+    # Without a connection there is nobody to show it to.
+    if child_session_id and (transport := next(iter(TRANSPORTS), None)):
+        with quietly():
+            HELPERS.started(child_session_id, child_goal or "", here(), jobs.folder_in(transport.home))
+
+
+def helper_stopped(child_session_id=None, child_status=None, **_):
+    with quietly():
+        HELPERS.stopped(child_session_id, child_status == "completed")
+
+
+@contextmanager
+def quietly():
+    """The work of the helpers never depends on this."""
+    try:
+        yield
+    except Exception as error:
+        logger.warning("[lifeboard] What a helper does isn't in its job (%s)", type(error).__name__)
+
+
+def after_a_restart(folder):
+    """The helpers of the process before this one are gone, and nothing else would say so."""
+    for key in jobs.files_in(folder):
+        with suppress(jobs.Wrong), jobs.locked(folder):
+            job = jobs.read(folder, key)
+            gone = [] if job.get("ended_at") else [part for part in job["helpers"] if part.get("run", RUN) != RUN]
+            for part in gone:
+                leave(job, part, RESTARTED)
+            if gone:
+                jobs.write(folder, key, job)
+    with jobs.locked(folder):
+        jobs.clean_up(folder)
+
+
+def changed_jobs(folder, known):
+    """The files that aren't as they were: key -> (what says so, the job or None)."""
+    changed = {}
+    for key, file in jobs.files_in(folder).items():
+        with suppress(FileNotFoundError):
+            found = file.stat()
+            stamp = found.st_ino, found.st_mtime_ns, found.st_size
+            if known.get(key) != stamp:
+                try:
+                    changed[key] = stamp, jobs.read(folder, key)
+                except (jobs.Wrong, OSError):
+                    changed[key] = stamp, None
+    return changed
+
+
+def for_lifeboard(job):
+    """Only what the card shows. Where the pictures are, and the marks of this plugin, stay here."""
+    def only(thing, *names):
+        return {name: thing.get(name) for name in names}
+    return {**only(job, "channel", "title", "started_at", "ended_at", "note", "problem"), "helpers": [
+        {**only(part, "name", "state", "now", "now_at", "after", "started_at"),
+         "steps": [only(step, "name", "minutes", "done_at") for step in part["steps"]],
+         "shots": [shot["key"] for shot in part["shots"]]} for part in job["helpers"]]}
 
 
 def running_gateway():
@@ -415,6 +571,12 @@ class LifeboardTransport:
         self.doing = {}
         self.showing = {}
         self.failed = {}
+        # The files of the jobs that Lifeboard has as they are, and whether to send all of them again.
+        self.told_jobs = {}
+        self.tell_all_jobs = True
+        # Pictures that can't be sent.
+        self.lost_shots = set()
+        self.reporter = None
 
     async def connect(self, dispatch, *, report_failure, is_reconnect, report_status=None, authorized=None):
         self.authorized = authorized
@@ -426,11 +588,12 @@ class LifeboardTransport:
         self.runner = asyncio.create_task(self._run_actions())
         self.speaker = asyncio.create_task(self._speak())
         self.forgetter = asyncio.create_task(self._forget_all())
+        self.reporter = asyncio.create_task(self._tell_jobs())
         return True
 
     async def disconnect(self):
         TRANSPORTS.discard(self)
-        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker, self.forgetter, *self.naming.values(), *self.showing.values()) if task]
+        tasks = [task for task in (self.listener, self.teller, self.runner, self.speaker, self.forgetter, self.reporter, *self.naming.values(), *self.showing.values()) if task]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -494,7 +657,7 @@ class LifeboardTransport:
             return Receipt(False, error=f"The file didn't reach Lifeboard ({type(error).__name__})", never_sent=True)
         return await self._write("POST", MESSAGES, {"channel": message.chat_id, "attachments": [key], **self._growing(message.text)})
 
-    async def _upload(self, path, name, key=None, voice=None):
+    async def _upload(self, path, name, key=None, voice=None, to=ATTACHMENTS):
         try:
             size = path.stat().st_size
         except OSError:
@@ -508,7 +671,7 @@ class LifeboardTransport:
         headers = {"Content-Length": str(size), "Content-Type": "application/octet-stream", "X-File-Name": quote(name, safe=""), **(voice or {})}
         for last in (False, True):
             try:
-                await self._request("PUT", f"/api/v1/assistant/attachments/{key}", content=pieces(path), headers=headers)
+                await self._request("PUT", f"{to}/{key}", content=pieces(path), headers=headers)
                 return key
             except httpx.HTTPError as error:
                 status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None
@@ -610,6 +773,7 @@ class LifeboardTransport:
         self.working.clear()
         # It may be another Lifeboard, or a newer one.
         self.told = None
+        self.tell_all_jobs = True
         self.connected.set()
 
     async def _tell_commands(self):
@@ -640,6 +804,54 @@ class LifeboardTransport:
             # An older Lifeboard doesn't have where to put them.
             if error.response.status_code != 404:
                 raise
+
+    async def _tell_jobs(self):
+        """Keeps the jobs in Lifeboard as they are in their files. Apart from everything else, because the
+        conversations work without it."""
+        folder, failing = jobs.folder_in(self.home), False
+        while True:
+            failure = None
+            try:
+                if self.tell_all_jobs:
+                    self.tell_all_jobs = False
+                    self.told_jobs.clear()
+                    self.lost_shots.clear()
+                    await asyncio.to_thread(after_a_restart, folder)
+                changed = await asyncio.to_thread(changed_jobs, folder, dict(self.told_jobs))
+            except Exception as error:
+                changed, failure, self.tell_all_jobs = {}, error, True
+            for key, (stamp, job) in changed.items():
+                try:
+                    await self._tell_job(key, job)
+                    self.told_jobs[key] = stamp
+                except Exception as error:
+                    # The next look tries again, with what the file says then. The others don't wait for it.
+                    failure = error
+            if failure and not failing:
+                logger.warning("[lifeboard] The jobs weren't updated (%s)", type(failure).__name__)
+            failing = bool(failure)
+            await asyncio.sleep(LOOK_AT_JOBS)
+
+    async def _tell_job(self, key, job):
+        try:
+            body = for_lifeboard(job)
+            paths = {shot["key"]: Path(shot["path"]) for part in job["helpers"] for shot in part["shots"]}
+        except (AttributeError, KeyError, TypeError):
+            return logger.warning("[lifeboard] The file of a job can't be read, so it was left out")
+        try:
+            missing = (await self._request("PUT", f"{JOBS}/{key}", json=body)).json()["missing"]
+        except httpx.HTTPStatusError as error:
+            # Its channel was deleted, or never existed, or this Lifeboard is older. It won't take it until the file changes.
+            if error.response.status_code >= 500:
+                raise
+            return logger.warning("[lifeboard] Lifeboard didn't take a job (%s)", error.response.status_code)
+        for shot in missing:
+            if shot not in self.lost_shots:
+                try:
+                    await self._upload(paths[shot], "", shot, to=f"{JOBS}/{key}/shots")
+                except Refused as reason:
+                    self.lost_shots.add(shot)
+                    logger.warning("[lifeboard] A picture of a job was left out: %s", reason)
 
     async def _listen(self, dispatch, report_failure, report_status):
         failures = 0
@@ -1187,6 +1399,8 @@ def from_environment():
 def register(ctx):
     ctx.register_hook("on_tool_start", tool_started)
     ctx.register_hook("post_tool_call", tool_finished)
+    ctx.register_hook("subagent_start", helper_started)
+    ctx.register_hook("subagent_stop", helper_stopped)
     ctx.register_platform(
         name=NAME, label="Lifeboard", adapter_factory=AdapterFactory(NAME, LifeboardTransport, cards=True),
         check_fn=lambda: True, validate_config=configured, is_connected=configured, required_env=["LIFEBOARD_CHAT_TOKEN"],

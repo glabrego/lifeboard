@@ -49,6 +49,20 @@ test("asks for everything first and then only for what comes after", async () =>
   expect(await db.state.get("copy")).toMatchObject({ cursor: 7, complete: true })
 })
 
+test("leaves out what is only for the native app", async () => {
+  const job = { id: 7, channel_id: 1, title: "Horta nova", helpers: [] }
+  const withJobs = (part: Parameters<typeof changes>[0]) => {
+    const all = changes(part)
+    return { ...all, collections: { ...all.collections, jobs: { saved: [ job ], deleted: [ 6 ] } } }
+  }
+  await sync(db, server(withJobs({ reset: true, cursor: 5, coffees: [ coffee(1) ] })).get)
+  await sync(db, server(withJobs({ cursor: 6, coffees: [ coffee(2) ] })).get)
+
+  expect(await names()).toEqual([ "Coffee 1", "Coffee 2" ])
+  expect(await db.state.get("copy")).toMatchObject({ cursor: 6, complete: true })
+  expect(db.tables.map((table) => table.name)).not.toContain("jobs")
+})
+
 test("continues an interrupted copy from the last part it saved", async () => {
   const interrupted = server(changes({ reset: true, cursor: 3, more: true, coffees: [ coffee(1) ] }), new Error("offline"))
   await expect(sync(db, interrupted.get)).rejects.toThrow("offline")
