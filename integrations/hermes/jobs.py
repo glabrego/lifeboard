@@ -170,6 +170,10 @@ def finish(job, helper):
 
 
 def end(job):
+    # Who did every step got to the end, even when nobody said it. The card would say that it did not.
+    for helper in job["helpers"]:
+        if helper["state"] == "working" and helper["steps"] and not left(helper):
+            finish(job, helper)
     job["ended_at"] = moment()
 
 

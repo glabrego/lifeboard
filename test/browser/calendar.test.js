@@ -195,8 +195,9 @@ for (const type of [ chromium, webkit ]) {
         assert.ok(Math.abs(again.y - place.y) < 3, `${again.y} and ${place.y}`)
       }
 
-      // News, a notice and a window that changes don't take him away from what he reads.
-      await run(`Calendar.sole.events.create!(external_id: "new", series_id: "new", title: "Chegou agora", starts_at: 300.days.ago, ends_at: 300.days.ago + 1.hour)`)
+      // News, a notice and a window that changes don't take him away from what he reads. At noon, because
+      // after 23:00 it would also be in the next day.
+      await run(`Calendar.sole.events.create!(external_id: "new", series_id: "new", title: "Chegou agora", starts_at: 300.days.ago.noon, ends_at: 300.days.ago.noon + 1.hour)`)
       await page.evaluate(() => window.dispatchEvent(new Event("online")))
       await eventually(async () => await page.getByText("Chegou agora").count() === 1)
       await rested(page)
@@ -268,7 +269,7 @@ for (const type of [ chromium, webkit ]) {
   test(`takes the place it has in ${type.name()}`, { timeout: 90000 }, async () => {
     const browser = await type.launch()
     try {
-      for (const size of [ [ 375, 667 ], [ 820, 1180 ], [ 1180, 820 ], [ 844, 390 ] ]) {
+      for (const size of [ [ 375, 667 ], [ 390, 844 ], [ 820, 1180 ], [ 1180, 820 ], [ 844, 390 ] ]) {
         const { page, errors } = await open(browser, size)
         const where = size.join("x")
         const first = await check(page, where)

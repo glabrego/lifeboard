@@ -171,6 +171,15 @@ def check_waiting():
             assert "Try again" in str(reason)
 
 
+def check_end():
+    """Who did every step is done when the job ends, and who still had one is not."""
+    run("start", "poda", "--channel", "geral", "--title", "Poda", "--helper", "Galhos: Cortar=5", "--helper", "Folhas: Juntar=5, Levar=5", "--helper", "Dobby")
+    run("step", "poda", "Galhos")
+    run("step", "poda", "Folhas")
+    run("end", "poda")
+    assert [part["state"] for part in saved("poda")["helpers"]] == ["done", "working", "working"] and saved("poda")["ended_at"]
+
+
 def check_cleaning():
     """What ended long ago goes away when another one starts, and nothing else."""
     for key, days in (("velho", 31), ("recente", 29)):
@@ -183,6 +192,6 @@ def check_cleaning():
     assert not (FOLDER / "velho.json").exists() and {"recente", "quebrado", "novo", "horta"} <= set(jobs.files_in(FOLDER))
 
 
-for check in (check_a_job, check_mistakes, check_many_at_once, check_waiting, check_cleaning):
+for check in (check_a_job, check_mistakes, check_many_at_once, check_waiting, check_end, check_cleaning):
     check()
 print("jobs ok")
