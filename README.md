@@ -23,6 +23,8 @@ events and the conversations with my assistant can be searched from any screen.
   changed. The background jobs run in the same process.
 - **Front end:** Svelte, in [`web/`](web). It keeps all the data on the device
   and builds every screen from it, so it never waits for the network.
+- **Native app:** for iPhone and iPad, in a repository of its own, and it is taking the place
+  of the front end. What it counts on is in [`docs/devices.md`](docs/devices.md).
 - **Tailscale:** the only way in. Lifeboard listens on the local interface and
   isn't published on the internet.
 
