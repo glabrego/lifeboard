@@ -15,6 +15,7 @@ Rails.application.routes.draw do
       resources :events, only: %i[ show update ]
       resource :notifications, only: :show
       resource :push_subscription, only: %i[ update destroy ]
+      resource :app_device, only: %i[ update destroy ]
       resources :captures, only: :create
       resources :channels, only: %i[ create update destroy ] do
         resources :messages, only: :create

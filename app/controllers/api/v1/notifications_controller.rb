@@ -3,7 +3,7 @@ class Api::V1::NotificationsController < Api::BaseController
   include OwnerOnly
 
   def show
-    channels = Channel.lasting.order(:position).map { |channel| { id: channel.id, name: channel.name, notifies: channel.notifies } }
-    render json: { public_key: PushKey.current.public_key, channels: }
+    channels = Channel.lasting.order(:position).map { |channel| { id: channel.id, name: channel.name, notifies: channel.notifies, alert: channel.alert } }
+    render json: { public_key: PushKey.current.public_key, app: AppleKey.exists?, channels: }
   end
 end

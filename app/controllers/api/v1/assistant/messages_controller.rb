@@ -5,7 +5,7 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
     message = Message.transaction do
       channel = Channel.addressed(params.expect(:channel)).receiver
       attachments = Attachment.to_send(params[:attachments])
-      created = channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:)
+      created = channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:, **marks)
       next created.previous.add(attachments) if asked.empty? && created.more_photos?
 
       created.quiet = params[:quiet] == true || (asked.empty? && created.goes_with_the_last?)
@@ -32,6 +32,9 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
   private
     def written = @written ||= Message.where(author: "assistant").find(params[:id])
     def state = ActiveModel::Type::Boolean.new.cast(params[:writing]) ? "writing" : "done"
+
+    # Without buttons, the assistant says that it is waiting for him.
+    def marks = { reminder: params[:reminder] == true, permission: params[:permission] == true, asking: params[:waiting] == true }
 
     # Suggestions, or one question whose text is the message.
     def asked

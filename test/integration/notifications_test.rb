@@ -311,11 +311,11 @@ class NotificationsTest < ActionDispatch::IntegrationTest
 
   test "the settings have the key for the devices and the channels" do
     Channel.add("blog", "Blog")
-    @channel.update_columns(notifies: false)
+    @channel.notify_with("none")
     get "/api/v1/notifications", headers: OWNER
     assert_equal({
-      "public_key" => PushKey.current.public_key,
-      "channels" => [ { "id" => @channel.id, "name" => "Notas", "notifies" => false }, { "id" => Channel.last.id, "name" => "Blog", "notifies" => true } ]
+      "public_key" => PushKey.current.public_key, "app" => false,
+      "channels" => [ { "id" => @channel.id, "name" => "Notas", "notifies" => false, "alert" => "none" }, { "id" => Channel.last.id, "name" => "Blog", "notifies" => true, "alert" => "sound" } ]
     }, response.parsed_body)
   end
 

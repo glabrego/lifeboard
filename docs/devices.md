@@ -60,10 +60,24 @@ Every request that changes something needs the header `X-Lifeboard`, and the log
 | `DELETE /api/v1/attachments/<key>` | He took it out before sending |
 | `POST /api/v1/messages/<id>/speech` | Asks for the spoken version |
 | `POST /api/v1/questions/<id>/answer` | He tapped `option_id` |
-| `GET /api/v1/notifications` | Only to know, in the first connection, that this is Lifeboard and that he may change things |
+| `GET /api/v1/notifications` | In the first connection, to know that this is Lifeboard and that he may change things. Later, the choices below |
+| `PUT /api/v1/app_device` | This device gets notifications: `token`, `environment`, `secret`, `breaks_focus` |
+| `DELETE /api/v1/app_device` | It doesn't anymore: `token`. Also fine when there is none |
+| `PATCH /api/v1/channels/<id>` | With `alert`, how the channel tells what arrives by itself |
 
 The app reads `id` in the answer to a new message or conversation, and the whole attachment in the answer to a file.
 `GET` of an original file and of the notifications also needs the login.
+
+## Notifications
+
+They come from Apple, and not from the feed ([0041](decisions/0041-notifications-of-the-app.md)).
+
+- `token` is the one that Apple gave to the app, in hexadecimal, and `environment` is `sandbox` or `production`. `secret`
+  is 32 random bytes made by the device, in base64. `breaks_focus` says whether a reminder can break through Focus there.
+  The same token again replaces the rest. What can't be used is 422 `invalid`.
+- `GET /api/v1/notifications` has `app`, which says whether the server has the key of Apple, and `channels` with `id`,
+  `name` and `alert`. Temporary conversations aren't there.
+- `alert` is `sound`, `silent` or `none`. Anything else is 422 `invalid`, and nothing of that request changes.
 
 Codes: `too_large`, `no_space`, `invalid`, `sent`, `closed`, `main_channel`, `forbidden` and `missing_attachment`. With the
 last one, the app sends the files again. It also acts on the status alone: 403, 404, 422 for a spoken version, and 502
