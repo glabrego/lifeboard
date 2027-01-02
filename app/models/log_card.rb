@@ -1,11 +1,14 @@
-# What comes under an entry: a place, a route or photos.
+# What comes under an entry: a place, a route, photos or a review.
 class LogCard < ApplicationRecord
-  KINDS = %w[ place route photo ].freeze
+  KINDS = %w[ place route photo review ].freeze
+  # From worst to best, in the order of the list in the note.
+  RATINGS = %w[ disliked decent liked loved ].freeze
 
   belongs_to :log_entry
   has_many :card_images, -> { order(:position, :id) }, class_name: "LogCardImage", dependent: :delete_all, inverse_of: :log_card
 
   validates :kind, inclusion: { in: KINDS }
+  validates :rating, inclusion: { in: RATINGS }, allow_nil: true
 
   # The same shape in which the note is read, to tell whether it changed.
   def content
@@ -15,5 +18,5 @@ class LogCard < ApplicationRecord
   def to_device = { **fields, images: card_images.map(&:to_device) }
 
   private
-    def fields = { kind:, title:, subtitle:, url:, note:, collapsed: }
+    def fields = { kind:, title:, subtitle:, url:, note:, collapsed:, about:, rating: }
 end

@@ -105,8 +105,7 @@ module Vault
       def with_images(entry)
         cards = entry[:cards].map do |card|
           images = card[:images].filter_map do |content|
-            file = find_image(content[:name])
-            image = file && Image.import(file, path: relative(file))
+            image = import_image(content[:name]) || (content[:copy] && import_image(content[:copy]))
             { image:, **content.slice(:position, :theme) } if image
           end
           { **card, images: }
@@ -137,6 +136,11 @@ module Vault
           (existing.delete(position) || coffee.brews.new(position:)).update!(brew)
         end
         existing.each_value(&:destroy!)
+      end
+
+      def import_image(name)
+        file = find_image(name)
+        Image.import(file, path: relative(file)) if file
       end
 
       # Notes refer to images only by name, wherever they are.
