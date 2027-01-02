@@ -32,14 +32,19 @@ export interface FillUp {
 export interface Reading { book: string, percent: number, minutes: number | null }
 
 export interface Card {
-  kind: "place" | "route" | "photo"
+  kind: "place" | "route" | "photo" | "review"
   title: string
   subtitle: string | null
   url: string | null
   note: string | null
   collapsed: boolean
   images: CardImage[]
+  // Only in a review: what it is about, and what he thought.
+  about: string | null
+  rating: Rating | null
 }
+
+export type Rating = "disliked" | "decent" | "liked" | "loved"
 
 export interface CardImage {
   digest: string

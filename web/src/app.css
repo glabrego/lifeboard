@@ -96,6 +96,8 @@ small, .numbers, .setup, footer { font: .8125rem/1.5 var(--mono); color: var(--g
 .card .target p { color: var(--graphite); }
 .card .target:active { opacity: .7; }
 .card .target + .note { padding-top: 0; }
+.card.review .images { width: 8rem; margin: 0 .85rem; }
+.card .rating { color: var(--signal); font-weight: 600; }
 .images img { display: block; width: 100%; height: auto; background: var(--hair); }
 .images.many { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 

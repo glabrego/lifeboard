@@ -2,7 +2,7 @@ import { clock, conversationPath, said } from "./conversations"
 import { dayAndYear, isoDate } from "./dates"
 import type { Card, Channel, Message } from "./db"
 import type { Appointment } from "./events"
-import { dayPath, tagName, type LogDay } from "./log"
+import { dayPath, RATINGS, tagName, type LogDay } from "./log"
 import { noteUrl, parseBlocks, parseInline, plain, type Inline } from "./markdown"
 import { inWords, suggestionsOf } from "./suggestions"
 import { withoutTags, type ProjectTask } from "./tasks"
@@ -108,8 +108,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim()
 const withoutLogTags = (text: Inline) =>
   text.filter((part) => typeof part === "string" || !("tag" in part) || !part.tag.startsWith("log/"))
 
-const cardText = ({ title, subtitle, note }: Card) =>
-  [ plain(parseInline(title)), subtitle, note && plain(parseInline(note)) ].filter(Boolean).map((part) => oneLine(part!)).join(" · ")
+const cardText = ({ title, about, subtitle, note, rating }: Card) =>
+  [ plain(parseInline(title)), about, subtitle, note && plain(parseInline(note)), rating && RATINGS[rating] ].filter(Boolean).map((part) => oneLine(part!)).join(" · ")
 
 // Without accents and case. "ã" can also be written as "a" and a separate
 // accent, so both become the same.

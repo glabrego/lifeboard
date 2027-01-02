@@ -1,4 +1,4 @@
-import type { Card, CardImage, Day, Entry } from "./db"
+import type { Card, CardImage, Rating, Day, Entry } from "./db"
 
 export interface LogDay extends Day { entries: Entry[] }
 
@@ -26,6 +26,8 @@ export function pictures(card: Card): { image: CardImage, dark?: CardImage }[] {
     image, dark: card.images.find((other) => other.theme === "dark" && other.position === image.position)
   }))
 }
+
+export const RATINGS: Record<Rating, string> = { disliked: "Não gostei", decent: "Razoável", liked: "Gostei", loved: "Amei" }
 
 // Every image of the log, latest days first.
 export function digests(days: LogDay[]): string[] {

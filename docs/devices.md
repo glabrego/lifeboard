@@ -37,6 +37,8 @@ The collections that the app reads today. It keeps the others without looking at
 | `messages` | `id`, `channel_id`, `author`, `text`, `state`, `speech`, `intent`, `sent_at`, `questions`, `attachments` |
 | its `questions` | `id`, `open`, `text`, `outcome`, `result`, `options` (`id`, `label`, `style`, `chosen`) |
 | its `attachments` | `id`, `kind`, `name`, `type`, `bytes`, `digest`, `width`, `height`, `seconds`, `wave`, `transcript`, `original` |
+| `entries` | `id`, `day_id`, `position`, `time`, `text`, `tags`, `cards` and the numbers read from the text ([0014](decisions/0014-log-entries-and-cards.md)) |
+| its `cards` | `kind`, `title`, `subtitle`, `url`, `note`, `collapsed`, `images`, and in a review `about` and `rating` ([0042](decisions/0042-reviews-and-photos-as-taken.md)) |
 | `commands` | `id`, `name`, `kind`, `description`, `hint`, `aliases` |
 | `jobs` | `id`, `channel_id`, `title`, `started_at`, `ended_at`, `note`, `problem`, `helpers` ([0039](decisions/0039-work-in-progress.md)) |
 | its `helpers` | `id`, `name`, `state`, `now`, `now_at`, `after`, `started_at`, `steps` (`name`, `minutes`, `done_at`), `shots` |

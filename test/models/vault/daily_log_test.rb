@@ -14,14 +14,14 @@ class Vault::DailyLogTest < ActiveSupport::TestCase
 
     assert_equal({
       kind: "place", title: "Padaria de Papel, Vila Inventada", subtitle: "📍 Rua Um, 1 · Centro",
-      url: "https://www.google.com/maps/search/?api=1&query=0,0", note: "Pão francês: R$ 5,00.", collapsed: false,
+      url: "https://www.google.com/maps/search/?api=1&query=0,0", note: "Pão francês: R$ 5,00.", collapsed: false, about: nil, rating: nil,
       images: [
         { name: "padaria-de-papel-gmaps.png", position: 1, theme: "light" },
         { name: "padaria-de-papel-gmaps-dark.png", position: 1, theme: "dark" }
       ]
     }, place)
     assert_equal [ "photo", nil, nil, "O pão · [[2030-01-10 Pão.jpg|original]]" ], photo.values_at(:kind, :subtitle, :url, :note)
-    assert_equal [ { name: "2030-01-10 Pão (card).jpg", position: 1, theme: nil } ], photo[:images]
+    assert_equal [ { name: "2030-01-10 Pão.jpg", copy: "2030-01-10 Pão (card).jpg", position: 1, theme: nil } ], photo[:images]
   end
 
   test "reads routes and cards that start closed" do
@@ -36,6 +36,43 @@ class Vault::DailyLogTest < ActiveSupport::TestCase
 
     assert_equal [ [ 1, nil ], [ 2, nil ], [ 3, nil ] ], card[:images].map { |image| image.values_at(:position, :theme) }
     assert_nil card[:note]
+  end
+
+  test "takes the photos as they were, when there is one for each copy" do
+    images = ->(links) { Vault::DailyLog.new("## Log\n- 10:00 — A\n  > [!photo] B\n  > ![[1 (card).jpg]]![[2 (card).jpg]]\n  >\n  > C #{links}\n").entries.sole[:cards].sole[:images].pluck(:name, :copy) }
+
+    assert_equal [ [ "1.HEIC", "1 (card).jpg" ], [ "2.jpeg", "2 (card).jpg" ] ], images.("· originais: [[1.HEIC|1]] [[2.jpeg|2]]")
+    assert_equal [ [ "1 (card).jpg", nil ], [ "2 (card).jpg", nil ] ], images.("· [[1.HEIC|original]], na [[Padaria de Papel]]")
+  end
+
+  test "reads a review, with the cover once" do
+    review = ->(list) do
+      Vault::DailyLog.new(<<~NOTE).entries.sole[:cards].sole
+        ## Log
+        - 10:00 — Vi [[Um Filme]] #log/lazer
+          > [!review] Um Filme
+          > ![[capa.jpg|fundo]]![[capa.jpg|capa]]
+          >
+          > 2030-01-10 · Filme
+          >
+          > 2029, Fulana de Tal
+          >
+          > A [[Beltrana]] gostou mais do que eu.
+          >
+          > De novo, só no cinema.
+          >
+          #{list.map { |choice| "> - #{choice}" }.join("\n  ")}
+      NOTE
+    end
+    card = review.([ "Não gostei", "Razoável", "**Gostei**", "Amei" ])
+
+    assert_equal({
+      kind: "review", title: "Um Filme", subtitle: "2029, Fulana de Tal", url: nil,
+      note: "A [[Beltrana]] gostou mais do que eu.\nDe novo, só no cinema.", collapsed: false,
+      images: [ { name: "capa.jpg", position: 1, theme: nil } ], about: "Filme", rating: "liked"
+    }, card)
+    assert_nil review.([ "Não gostei", "Razoável", "Gostei", "Amei" ])[:rating]
+    assert_nil review.([ "Ruim", "**Bom**" ])[:rating], "another scale says nothing here"
   end
 
   test "keeps lists and code in the text of the entry above" do

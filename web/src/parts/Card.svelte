@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Card } from "../lib/db"
   import { imageUrl } from "../lib/images"
-  import { pictures } from "../lib/log"
+  import { pictures, RATINGS } from "../lib/log"
   import { parseInline, plain } from "../lib/markdown"
   import Text from "./Text.svelte"
 
@@ -10,7 +10,7 @@
 
   const shown = $derived(pictures(card))
   const title = $derived(plain(parseInline(card.title)))
-  const alt = $derived(card.kind === "photo" ? title : `Mapa: ${title}`)
+  const alt = $derived(card.kind === "review" ? `Capa de ${title}` : card.kind === "photo" ? title : `Mapa: ${title}`)
 </script>
 
 {#snippet images()}
@@ -32,9 +32,10 @@
     </a>
   {:else}
     {@render images()}
-    {#if card.subtitle}<p>{card.subtitle}</p>{/if}
+    {#if card.about || card.subtitle}<p>{[ card.about, card.subtitle ].filter(Boolean).join(" · ")}</p>{/if}
   {/if}
   {#if card.note}<p class="note"><Text text={parseInline(card.note)} /></p>{/if}
+  {#if card.rating}<p class="rating">{RATINGS[card.rating]}</p>{/if}
 {/snippet}
 
 {#if untitled}
@@ -45,7 +46,7 @@
     {@render content()}
   </details>
 {:else}
-  <div class="card">
+  <div class={[ "card", card.kind ]}>
     <p class="title"><Text text={parseInline(card.title)} /></p>
     {@render content()}
   </div>

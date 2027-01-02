@@ -46,3 +46,4 @@ for how these records work.
 | [0039](0039-work-in-progress.md) | Show the work in progress of the assistant | Accepted |
 | [0040](0040-app-in-its-own-repository.md) | Keep the native app in its own repository | Accepted |
 | [0041](0041-notifications-of-the-app.md) | Notify in the native app, without Apple reading it | Accepted |
+| [0042](0042-reviews-and-photos-as-taken.md) | Show reviews in the log, and photos as they were taken | Accepted |

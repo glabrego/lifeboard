@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2027_01_02_120000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_02_170000) do
   create_table "app_devices", force: :cascade do |t|
     t.string "token_digest", null: false
     t.text "token", null: false
@@ -305,6 +305,8 @@ ActiveRecord::Schema[8.1].define(version: 2027_01_02_120000) do
     t.string "url"
     t.text "note"
     t.boolean "collapsed", default: false, null: false
+    t.string "about"
+    t.string "rating"
     t.index ["log_entry_id", "position"], name: "index_log_cards_on_log_entry_id_and_position", unique: true
   end
 
