@@ -9,6 +9,8 @@ class Channel < ApplicationRecord
   KINDS = %w[ channel temporary ].freeze
   # What the assistant can be doing that is worth telling. Anything else is only work.
   DOING = %w[ searching retrying ].freeze
+  # How what arrives by itself is told. An answer to him always has sound.
+  ALERTS = %w[ sound silent none ].freeze
   LONGEST_NAME = 60
   LONGEST_INSTRUCTIONS = 4000
   # The key of the channel that gets what he captures.
@@ -32,6 +34,7 @@ class Channel < ApplicationRecord
   validates :name, length: { maximum: LONGEST_NAME }, if: :name_changed?
   validates :kind, inclusion: { in: KINDS }
   validates :doing, inclusion: { in: DOING }, allow_nil: true
+  validates :alert, inclusion: { in: ALERTS }
   validates :instructions, length: { maximum: LONGEST_INSTRUCTIONS }
   validates :instructions, absence: true, if: :temporary?
 
@@ -153,6 +156,17 @@ class Channel < ApplicationRecord
   # He saw this message of the assistant to the end, or was told about it, and so
   # everything before it. False if that was already known.
   def settle(message_id) = Channel.where(id:, settled_message_id: ...message_id).update_all(settled_message_id: message_id) == 1
+
+  # A turn ended with this message, so what he said before it has its answer.
+  def answer_with(message_id) = Channel.where(id:, answered_message_id: ...message_id).update_all(answered_message_id: message_id)
+
+  # Notifications are for every device and aren't part of their copy, so there is no change
+  # to record. The web version only knows if there are any.
+  def notify_with(alert)
+    self.alert = alert
+    validate!
+    update_columns(alert:, notifies: alert != "none")
+  end
 
   # A turn has ended. What he said is answered by voice, if that doesn't take long.
   def speak_answer

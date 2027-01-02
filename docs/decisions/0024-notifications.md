@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-28
+- [0041](0041-notifications-of-the-app.md) adds the native app to it, and what a silenced channel still tells
 
 ## Context
 

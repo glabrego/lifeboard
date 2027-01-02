@@ -60,7 +60,7 @@ class Message < ApplicationRecord
   # Whether these photos belong with the ones that have just come. He then opens
   # and saves them together.
   def more_photos?
-    follows? && state == "done" && previous.state == "done" && previous.questions.empty? && [ self, previous ].all?(&:photos?) &&
+    follows? && state == "done" && previous.state == "done" && previous.questions.empty? && !previous.reminder && [ self, previous ].all?(&:photos?) &&
       files.size + previous.files.size <= Attachment::MOST
   end
 
@@ -88,7 +88,23 @@ class Message < ApplicationRecord
 
   def suggestions? = questions.any?(&:suggestion?)
 
-  def to_notification = { title: channel.name, body: Preview.of(text.presence || questions.first&.text.to_s).presence || files_in_words, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
+  # What kind of notification it is. What he said waits for the message that ends a turn, so
+  # after that one the assistant speaks by itself. See docs/decisions/0041-notifications-of-the-app.md
+  def told_as
+    return "permission" if permission
+    return "asking" if asking || questions.reject(&:suggestion?).any?
+    return "reminder" if reminder
+
+    answers = channel.temporary? || channel.messages.exists?(author: "owner", id: (channel.answered_message_id + 1)...id)
+    answers ? "answer" : "news"
+  end
+
+  # Whether a device showed it to the end. What was told after it also settles the channel.
+  def seen? = channel.settled_message_id >= id && channel.read_at.present? && channel.read_at >= updated_at
+
+  def preview = Preview.of(text.presence || questions.first&.text.to_s).presence || files_in_words
+
+  def to_notification = { title: channel.name, body: preview, path: "/conversas/#{channel_id}", tag: "channel-#{channel_id}" }
 
   def to_device = { id:, channel_id:, author:, text:, state:, speech:, intent:, sent_at: sent_at.iso8601(3), questions: questions.map(&:to_device), attachments: attachments.map(&:to_device) }
 

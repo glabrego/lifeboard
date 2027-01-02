@@ -609,6 +609,9 @@ class LifeboardTransport:
             return Receipt(True)
         text, body = message.text, {"channel": message.chat_id}
         payload, key = message.payload, None
+        if isinstance(payload, ApprovalCard):
+            # Its notification only opens the conversation, where he sees what he allows.
+            body["permission"] = True
         if isinstance(payload, ApprovalCard) and payload.request_id:
             key = f"approval:{payload.request_id}"
             options = [{"label": label, "value": choice, "style": style or None} for label, choice, style in payload.actions]

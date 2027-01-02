@@ -69,7 +69,7 @@
             <li><label class="choice"><input type="checkbox" role="switch" checked={notifies} disabled={working} onchange={({ currentTarget }) => change(id, currentTarget)}> {name}</label></li>
           {/each}
         </ul>
-        <p class="about">Esta escolha vale para todos os seus aparelhos.</p>
+        <p class="about">Esta escolha vale para todos os seus aparelhos. Respostas ao que você escreveu, perguntas e lembretes sempre avisam.</p>
       {/if}
     {:else if !problem}
       <p role="status">Carregando…</p>

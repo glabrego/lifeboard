@@ -10,7 +10,26 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
+ActiveRecord::Schema[8.1].define(version: 2027_01_02_120000) do
+  create_table "app_devices", force: :cascade do |t|
+    t.string "token_digest", null: false
+    t.text "token", null: false
+    t.text "secret", null: false
+    t.string "environment", null: false
+    t.boolean "breaks_focus", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["token_digest"], name: "index_app_devices_on_token_digest", unique: true
+  end
+
+  create_table "apple_keys", force: :cascade do |t|
+    t.text "pem", null: false
+    t.text "key_id", null: false
+    t.text "team_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "assistant_accesses", force: :cascade do |t|
     t.string "token_digest", null: false
     t.datetime "seen_at"
@@ -101,6 +120,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.datetime "deleted_at"
     t.datetime "forgotten_at"
     t.string "doing"
+    t.string "alert", default: "sound", null: false
+    t.integer "answered_message_id", default: 0, null: false
     t.index ["key"], name: "index_channels_on_key", unique: true
   end
 
@@ -316,6 +337,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_31_120000) do
     t.boolean "quiet", default: false, null: false
     t.string "speech"
     t.string "intent"
+    t.boolean "reminder", default: false, null: false
+    t.boolean "permission", default: false, null: false
+    t.boolean "asking", default: false, null: false
     t.index ["channel_id", "sent_at"], name: "index_messages_on_channel_id_and_sent_at"
     t.index ["device_key"], name: "index_messages_on_device_key", unique: true
     t.index ["state"], name: "index_messages_on_state"

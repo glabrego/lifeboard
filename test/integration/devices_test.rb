@@ -39,4 +39,25 @@ class DevicesTest < ActionDispatch::IntegrationTest
     records["steps"] = records["helpers"]["steps"].first
     FIELDS.each { |name, fields| assert_empty fields - records.fetch(name.to_s).keys, "#{name} lost a field that an installed app reads" }
   end
+
+  test "takes what an installed app sends about notifications" do
+    channel = Channel.add("horta", "Horta")
+    device = { token: "0a" * 32, environment: "sandbox", secret: Base64.strict_encode64("a" * 32), breaks_focus: true }
+    put "/api/v1/app_device", params: device, headers: OWNER, as: :json
+    assert_response :no_content
+    put "/api/v1/app_device", params: device.except(:secret), headers: OWNER, as: :json
+    assert_equal [ 422, { "error" => "invalid" } ], [ response.status, response.parsed_body ]
+    delete "/api/v1/app_device", params: device.slice(:token), headers: OWNER, as: :json
+    assert_response :no_content
+
+    %w[ sound silent none ].each do |alert|
+      patch "/api/v1/channels/#{channel.id}", params: { alert: }, headers: OWNER, as: :json
+      assert_response :no_content
+      get "/api/v1/notifications", headers: OWNER
+      assert_equal false, response.parsed_body["app"]
+      assert_equal({ "id" => channel.id, "name" => "Horta", "alert" => alert }, response.parsed_body["channels"].sole.slice("id", "name", "alert"))
+    end
+    patch "/api/v1/channels/#{channel.id}", params: { alert: "loud" }, headers: OWNER, as: :json
+    assert_equal [ 422, { "error" => "invalid" } ], [ response.status, response.parsed_body ]
+  end
 end

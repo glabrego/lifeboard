@@ -18,11 +18,12 @@ class Api::V1::ChannelsController < Api::BaseController
     end
   end
 
-  # Only what was sent changes. Notifications are for every device and aren't part of
-  # their copy, so there is no change to record.
+  # Only what was sent changes, and nothing when a part of it is refused.
   def update
-    @channel.update!(written)
-    @channel.update_columns(notifies: params[:notifies] == true) if params.key?(:notifies)
+    Channel.transaction do
+      @channel.update!(written)
+      @channel.notify_with(alert) if params.key?(:alert) || params.key?(:notifies)
+    end
     head :no_content
   end
 
@@ -50,4 +51,12 @@ class Api::V1::ChannelsController < Api::BaseController
   private
     def find_channel = @channel = Channel.kept.find(params[:id])
     def written = params.permit(:name, :instructions).to_h.symbolize_keys
+
+    # The switch of the web version turns on a channel, and leaves a silent one as it is.
+    def alert
+      return params[:alert] if params.key?(:alert)
+      return "none" unless params[:notifies] == true
+
+      @channel.alert == "none" ? "sound" : @channel.alert
+    end
 end

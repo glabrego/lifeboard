@@ -14,4 +14,11 @@ module PushHelper
   end
 
   def subscribe(name) = PushSubscription.keep(**@push.subscribe(name))
+  def install(name, **more) = AppDevice.keep(**@push.install(name, **more))
+
+  # A made-up key of Apple, as the file that it gives.
+  def apple_key
+    @push.apple_key ||= OpenSSL::PKey::EC.generate("prime256v1")
+    AppleKey.current || AppleKey.create!(pem: @push.apple_key.private_to_pem, key_id: "MADEUPKEY1", team_id: "MADEUPTEAM")
+  end
 end

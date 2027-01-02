@@ -281,6 +281,27 @@ The server sends them through the services of Apple, Google or Mozilla, encrypte
 it needs to reach the internet. The first address in `LIFEBOARD_HOSTS` is given to them
 as the contact. The reasons are in [0024](docs/decisions/0024-notifications.md).
 
+The native app needs a key of Apple, for which the system's `curl` has to speak HTTP/2:
+
+1. In the developer account of Apple, create a key with Apple Push Notifications service, and
+   download it. It can be downloaded only once, so keep it in a password manager.
+2. Load the settings, as above, and save it. Then delete the file.
+
+   ```sh
+   bin/rails "push:key[/path/to/AuthKey_<KEY ID>.p8,<TEAM ID>]"
+   ```
+
+3. Turn notifications on in the app, and send a test. It says what Apple answers for each device,
+   and 200 is right.
+
+   ```sh
+   bin/rails push:test
+   ```
+
+A script on the same machine sends a reminder with `"reminder": true`, in the same request as a
+suggestion. It notifies even while the assistant is working there. The reasons are in
+[0041](docs/decisions/0041-notifications-of-the-app.md).
+
 ## Adding data
 
 1. Include `Synced` in the model and define `to_device`.
