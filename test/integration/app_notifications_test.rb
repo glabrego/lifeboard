@@ -131,8 +131,13 @@ class AppNotificationsTest < ActionDispatch::IntegrationTest
   end
 
   test "a reminder that is only a photo isn't part of what came before" do
-    2.times { |place| write "", attachments: [ upload(photo(40, 30), path: "/api/v1/assistant/attachments", headers: @token) ], reminder: place == 1 }
+    send_photo = ->(**more) { write "", attachments: [ upload(photo(40, 30), path: "/api/v1/assistant/attachments", headers: @token) ], **more }
+    send_photo.call
+    send_photo.call reminder: true
     assert_equal [ [ "news", "Foto" ], [ "reminder", "Foto" ] ], told
+    # Nor does one that comes after it tell it again.
+    send_photo.call
+    assert_empty told
   end
 
   test "waiting for him is asking, with buttons or without, and permission is its own kind" do

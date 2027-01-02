@@ -60,7 +60,7 @@ class Message < ApplicationRecord
   # Whether these photos belong with the ones that have just come. He then opens
   # and saves them together.
   def more_photos?
-    follows? && state == "done" && previous.state == "done" && previous.questions.empty? && [ self, previous ].all?(&:photos?) &&
+    follows? && state == "done" && previous.state == "done" && previous.questions.empty? && !previous.reminder && [ self, previous ].all?(&:photos?) &&
       files.size + previous.files.size <= Attachment::MOST
   end
 
