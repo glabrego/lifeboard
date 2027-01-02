@@ -157,6 +157,9 @@ class Channel < ApplicationRecord
   # everything before it. False if that was already known.
   def settle(message_id) = Channel.where(id:, settled_message_id: ...message_id).update_all(settled_message_id: message_id) == 1
 
+  # A turn ended with this message, so what he said before it has its answer.
+  def answer_with(message_id) = Channel.where(id:, answered_message_id: ...message_id).update_all(answered_message_id: message_id)
+
   # Notifications are for every device and aren't part of their copy, so there is no change
   # to record. The web version only knows if there are any.
   def notify_with(alert)

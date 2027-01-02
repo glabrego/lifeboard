@@ -1,7 +1,10 @@
 require "test_helper"
+require_relative "../support/push_helper"
 
 # What the native app asks for to get notifications. See docs/decisions/0041-notifications-of-the-app.md
 class AppDevicesTest < ActionDispatch::IntegrationTest
+  include PushHelper
+
   TOKEN = ("0a1b" * 16).freeze
   DEVICE = { token: TOKEN, environment: "sandbox", secret: Base64.strict_encode64("made-up secret of thirty-two byt"), breaks_focus: true }.freeze
 
@@ -48,15 +51,15 @@ class AppDevicesTest < ActionDispatch::IntegrationTest
 
   test "token, secret and the key of Apple are encrypted at rest" do
     keep DEVICE
-    AppleKey.create!(pem: "made-up pem", key_id: "MADEUPKEY1", team_id: "MADEUPTEAM")
+    apple_key
     rows = %w[ app_devices apple_keys ].map { |table| AppDevice.connection.select_one("SELECT * FROM #{table}").values.join(" ") }.join
-    [ TOKEN, DEVICE[:secret], "made-up pem", "MADEUPKEY1", "MADEUPTEAM" ].each { |value| assert_not_includes rows, value }
+    [ TOKEN, DEVICE[:secret], "PRIVATE KEY", "MADEUPKEY1", "MADEUPTEAM" ].each { |value| assert_not_includes rows, value }
   end
 
   test "the settings say whether the server can notify the app" do
     settings = -> { get("/api/v1/notifications", headers: OWNER) && response.parsed_body }
     assert_equal false, settings.call["app"]
-    AppleKey.create!(pem: "made-up pem", key_id: "MADEUPKEY1", team_id: "MADEUPTEAM")
+    apple_key
     assert_equal true, settings.call["app"]
   end
 

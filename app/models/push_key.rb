@@ -13,21 +13,14 @@ class PushKey < ApplicationRecord
     end
   end
 
-  def public_key = encode(pair.public_key.to_octet_string(:uncompressed))
+  def public_key = Push::Signed.encode(pair.public_key.to_octet_string(:uncompressed))
 
   # Good for one service, which is the origin of the address of the device.
   def authorization(origin)
     claims = { aud: origin, exp: LASTS.from_now.to_i, sub: Rails.configuration.x.push.contact }
-    signed = [ { typ: "JWT", alg: "ES256" }, claims ].map { |part| encode(part.to_json) }.join(".")
-    "vapid t=#{signed}.#{encode(sign(signed))}, k=#{public_key}"
+    "vapid t=#{Push::Signed.token(pair, claims)}, k=#{public_key}"
   end
 
   private
     def pair = @pair ||= OpenSSL::PKey.read(pem)
-    def encode(bytes) = Base64.urlsafe_encode64(bytes, padding: false)
-
-    # OpenSSL answers in ASN.1, and here the two numbers go one after the other.
-    def sign(text)
-      OpenSSL::ASN1.decode(pair.sign("SHA256", text)).value.map { |number| number.value.to_s(2).rjust(32, "\0") }.join
-    end
 end

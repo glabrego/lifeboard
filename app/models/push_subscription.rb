@@ -28,6 +28,9 @@ class PushSubscription < ApplicationRecord
     def digest(endpoint) = Digest::SHA256.hexdigest(endpoint.to_s)
   end
 
+  # A browser has no silent notifications, so here every kind is the same.
+  def tell(message, _kind) = deliver(message.to_notification)
+
   def deliver(content)
     response = post(Push::Encryption.encrypt(content.to_json, p256dh:, auth:))
     case response

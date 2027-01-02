@@ -6,21 +6,21 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
       channel = Channel.addressed(params.expect(:channel)).receiver
       attachments = Attachment.to_send(params[:attachments])
       created = channel.messages.new(author: "assistant", text: params[:text].to_s, state:, sent_at: Time.current, attachments:, **marks)
-      next created.previous.add(attachments) if asked.empty? && created.more_photos?
+      next created.previous.add(attachments) if plain? && created.more_photos?
 
-      created.quiet = params[:quiet] == true || (asked.empty? && created.goes_with_the_last?)
+      created.quiet = params[:quiet] == true || (plain? && created.goes_with_the_last?)
       created.save!
       created.ask(asked) if asked.any?
       created
     end
-    # Without buttons, the assistant says that it is waiting for him.
-    asked.any? || params[:waiting] == true ? NotifyJob.soon(message.channel, message) : news(message.channel)
+    asked.any? || message.asking || message.permission ? NotifyJob.soon(message.channel, message) : tell(message)
     render json: { id: message.id }, status: :created
   end
 
   def update
+    ended = written.state == "writing" && state == "done"
     written.update!(text: params[:text].to_s, state:)
-    news(written.channel)
+    tell(written, ended:)
     head :no_content
   end
 
@@ -32,6 +32,16 @@ class Api::V1::Assistant::MessagesController < Api::V1::Assistant::BaseControlle
   private
     def written = @written ||= Message.where(author: "assistant").find(params[:id])
     def state = ActiveModel::Type::Boolean.new.cast(params[:writing]) ? "writing" : "done"
+
+    # A reminder doesn't wait for the end of a turn, and is told once, when it is written.
+    def tell(message, ended: message.state == "done")
+      return news(message.channel) unless message.reminder
+
+      NotifyJob.soon(message.channel, message) if ended
+    end
+
+    # Files without any of these can belong with the message before them.
+    def plain? = asked.empty? && marks.values.none?
 
     # Without buttons, the assistant says that it is waiting for him.
     def marks = { reminder: params[:reminder] == true, permission: params[:permission] == true, asking: params[:waiting] == true }
