@@ -113,7 +113,7 @@ from agent.skill_commands import resolve_skill_command_key
 from approval import clarify_gateway
 from gateway import run_inbound, run_inbound_transcription
 from gateway.config import Platform, load_gateway_config
-from gateway.platform_adapter import ClarifyCard, Media, Outbound
+from gateway.platform_adapter import ApprovalCard, ClarifyCard, Media, Outbound
 from gateway.platform_registry import platform_registry
 from gateway.platforms import base
 from gateway.session_ingress_media import capture_native_media
@@ -1922,6 +1922,19 @@ async def main():
         transport._request = request
         assert [body.get("waiting") for body in bodies] == [True, None], bodies
         assert entry.awaiting_text
+
+        # Permission to run something is said to be so, because its notification can't have buttons.
+        # The rest that he is asked isn't.
+        bodies.clear()
+        transport._request = follow
+        actions = (("Permitir", "once", "primary"), ("Negar", "deny", "danger"))
+        for request_id in ("a1", None):
+            assert (await transport.send(Outbound("notas", "Posso rodar isto?", payload=ApprovalCard("session", request_id, actions)))).success
+        await transport.send(Outbound("notas", "Posso?", payload=ClarifyCard("session", "c5", ("Sim",), False)))
+        transport._request = request
+        assert [(body.get("permission"), "question" in body) for body in bodies] == [(True, True), (True, False), (None, True)], bodies
+        for key in ("approval:a1", "clarify:c5"):
+            await transport._close(key)
 
         # What Hermes says about its own skills after an answer isn't worth a notification. The
         # rest is, even marked as interim, because an answer can come like that.
